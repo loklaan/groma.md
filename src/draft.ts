@@ -44,7 +44,7 @@ export async function draftElement(
   }
   const filesystem = GromaFileSystem.open(repositoryRoot)
   const records = await loadArchitecture(repositoryRoot)
-  const model = buildArchitectureModel(records.documents)
+  const model = buildArchitectureModel(records.documents, records.gromaRoot)
   const id = freeId(records, model, name)
   const draft = input.draft === undefined || input.draft === ''
     ? undefined
@@ -71,7 +71,7 @@ export async function draftElement(
       overview: input.overview,
       status: 'draft',
   })
-  await validateElementSource(records.documents, destination, document)
+  await validateElementSource(records.documents, destination, document, filesystem.directory)
   await writeDocument(repositoryRoot, destination, document)
   return id
 }

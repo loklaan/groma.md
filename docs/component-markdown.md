@@ -11,8 +11,9 @@ unmarked, generic OKF bundle as a groma.md project.
 
 ## Bundle and project profile
 
-The bundle root is the `groma/` or `.groma/` directory selected by
-`groma init`. groma.md resolves that choice once and every architecture command
+The bundle root is the selected Groma directory (default `groma/` or `.groma/`),
+chosen by `groma init` or by `groma_directory` in a root `groma.config.json`.
+groma.md resolves that choice once and every architecture command
 uses the same root. In the paths below, `<groma-root>` means that selected
 directory. Its reserved `index.md` declares the OKF version and lists the
 directory's immediate contents. A newly initialized bundle starts with:

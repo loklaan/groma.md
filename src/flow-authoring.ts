@@ -35,7 +35,7 @@ async function writeFlow(
   authored: string,
   hasNewSteps: boolean,
 ): Promise<void> {
-  const model = buildArchitectureModel(records.documents)
+  const model = buildArchitectureModel(records.documents, records.gromaRoot)
   const source = hasNewSteps ? withElementLinks(authored, filename, stepsSection, model.elements) : authored
   const document = await parsedDocument(filename, source)
   resolveFlows([...records.flows.filter(flow => flow.sourceFilename !== filename), document], model)
@@ -45,7 +45,7 @@ async function writeFlow(
 /** Creates a scenario from its title, overview and ordered steps, with an optional description. */
 export async function addFlow(repositoryRoot: string, title: string, input: Pick<FlowChanges, 'overview' | 'steps' | 'description'>): Promise<string> {
   const records = await loadArchitecture(repositoryRoot)
-  const id = freeId(records, buildArchitectureModel(records.documents), title)
+  const id = freeId(records, buildArchitectureModel(records.documents, records.gromaRoot), title)
   const source = `---\n${renderFrontmatter({
     type: FLOW_TYPE, title, ...(input.description === undefined ? {} : { description: input.description }), groma: { id },
   })}\n---\n\n${requireText(input.overview, '--overview')}\n\n${STEPS}\n\n${requireText(input.steps, '--steps')}\n`

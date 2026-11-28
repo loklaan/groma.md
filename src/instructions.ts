@@ -4,7 +4,7 @@ Run groma instructions for human guides. Run groma agent-instructions for the in
 
 export const overview = `# Overview
 
-Groma is this repository's architecture in Git: Markdown that people and agents can read, and one C4 world that its viewers can walk. Solid boxes exist. Ghosts are drafts. Groma is the only writer of files in the selected groma/ or .groma/ directory.
+Groma is this repository's architecture in Git: Markdown that people and agents can read, and one C4 world that its viewers can walk. Solid boxes exist. Ghosts are drafts. Groma is the only writer of files in the selected Groma directory (default \`groma/\` or \`.groma/\`).
 
 ## How it works
 

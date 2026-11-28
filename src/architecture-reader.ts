@@ -187,5 +187,5 @@ async function readArchitecture(
     if (c4Kind(type) !== undefined) documents.push(document)
   }
 
-  return { documents, drafts, flows, groups }
+  return { gromaRoot: filesystem.directory, documents, drafts, flows, groups }
 }

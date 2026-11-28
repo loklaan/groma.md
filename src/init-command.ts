@@ -12,7 +12,7 @@ import {
   type GromaInitPrompts,
 } from './initialize.ts'
 import { formatScanSummary, scanRepository } from './scanner.ts'
-import { NOT_INITIALIZED, type GromaDirectory } from './groma-filesystem.ts'
+import { NOT_INITIALIZED } from './groma-filesystem.ts'
 import { c4Kind } from './okf-profile.ts'
 import { addPlugin } from './plugins/management.ts'
 import { readGromaConfig } from './config.ts'
@@ -33,7 +33,7 @@ export interface InitCommandUi extends ScannerSetupUi {
   confirmOpenWeb(): Promise<boolean | undefined>
   confirmScan(): Promise<boolean | undefined>
   confirmBacklogInstall(): Promise<boolean | undefined>
-  directory(): Promise<GromaDirectory | undefined>
+  directory(): Promise<string | undefined>
   error(message: string): void
   install(message: string, operation: () => Promise<boolean>): Promise<boolean>
   intro(): Promise<void> | void
@@ -187,7 +187,7 @@ export async function setUpBacklog(
   }
 }
 
-function settingsSummary(projectName: string, directory: GromaDirectory): string {
+function settingsSummary(projectName: string, directory: string): string {
   return `Project: ${projectName}\nGroma folder: ${directory}/`
 }
 

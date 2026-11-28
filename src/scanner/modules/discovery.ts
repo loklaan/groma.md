@@ -26,17 +26,30 @@ const excluded = new Set([
   '.gradle', '.angular', 'coverage', 'generated', 'groma', '.groma',
 ])
 
+/** Whether a file lies in the selected Groma directory, including a nested path such as `support/groma`. */
+function insideGromaDirectory(file: string, directory: string | undefined): boolean {
+  return directory !== undefined && (file === directory || file.startsWith(`${directory}/`))
+}
+
 interface CompiledRule {
   rule: ScannerDiscoveryRule
   matches: (file: string) => boolean
 }
 
-function declarationFile(file: string, rules: CompiledRule[]): boolean {
-  return !file.split('/').some(part => excluded.has(part)) && rules.some(rule => rule.matches(file))
+function declarationFile(file: string, rules: CompiledRule[], gromaDirectory: string | undefined): boolean {
+  return !file.split('/').some(part => excluded.has(part))
+    && !insideGromaDirectory(file, gromaDirectory)
+    && rules.some(rule => rule.matches(file))
 }
 
-async function projectDeclarations(repositoryRoot: string, rules: CompiledRule[], useGitignore: boolean): Promise<string[]> {
-  return [...new Set((await repositoryListing(repositoryRoot, useGitignore)).filter(file => declarationFile(file, rules)))].sort()
+async function projectDeclarations(
+  repositoryRoot: string,
+  rules: CompiledRule[],
+  useGitignore: boolean,
+  gromaDirectory: string | undefined,
+): Promise<string[]> {
+  const files = await repositoryListing(repositoryRoot, useGitignore)
+  return [...new Set(files.filter(file => declarationFile(file, rules, gromaDirectory)))].sort()
 }
 
 async function resolveDependencyVersion(
@@ -95,11 +108,16 @@ async function declarationFindings(repositoryRoot: string, file: string, rules: 
  * The technologies the project's declarations report, and the declarations that could not be parsed. Discovery rules
  * belong to every scanner, installed or not, so the global exclusion list alone applies.
  */
-async function declaredFindings(repositoryRoot: string, rules: CompiledRule[], config: GromaConfig | undefined) {
+async function declaredFindings(
+  repositoryRoot: string,
+  rules: CompiledRule[],
+  config: GromaConfig | undefined,
+  gromaDirectory: string | undefined,
+) {
   const findings: TechnologyFinding[] = []
   const limits: string[] = []
   const excluded = exclusion(config?.exclude ?? [])
-  for (const file of await projectDeclarations(repositoryRoot, rules, config?.useGitignore ?? true)) {
+  for (const file of await projectDeclarations(repositoryRoot, rules, config?.useGitignore ?? true, gromaDirectory)) {
     if (excluded(file)) continue
     try {
       findings.push(...await declarationFindings(repositoryRoot, file, rules))
@@ -117,7 +135,9 @@ export async function discoverScanners(
   options: ScannerResolutionOptions = {},
   catalog: readonly OfficialScanner[] = officialScannerCatalog,
 ): Promise<ScannerDiscovery> {
-  const initialized = GromaFileSystem.find(repositoryRoot) !== undefined
+  const filesystem = GromaFileSystem.find(repositoryRoot)
+  const initialized = filesystem !== undefined
+  const gromaDirectory = filesystem?.directory
   const modules = initialized ? await configuredScannerModules(repositoryRoot, options) : []
   const installed = modules.flatMap(module => module.status === 'found' && module.discovery ? [{
     id: module.id, package: module.name, description: '', ...module.discovery,
@@ -128,7 +148,7 @@ export async function discoverScanners(
     rule, matches: compileWatchPatterns(rule.files),
   })))
   const config = initialized ? await readGromaConfig(repositoryRoot) : undefined
-  const { findings, limits } = await declaredFindings(repositoryRoot, rules, config)
+  const { findings, limits } = await declaredFindings(repositoryRoot, rules, config, gromaDirectory)
   const inventory = initialized ? await scannerInventory(repositoryRoot, options) : []
   const recommendations = recommendScanners(findings, inventory, catalog).map(candidate => {
     const scanner = installed.find(scanner => scanner.id === candidate.id)

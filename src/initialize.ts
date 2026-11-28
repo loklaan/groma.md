@@ -2,7 +2,8 @@ import { initializeAgentInstructions } from './agent-instructions.ts'
 import { recordDefaultWebHost } from './config.ts'
 import {
   GromaFileSystem,
-  type GromaDirectory,
+  readGromaDirectorySelection,
+  writeGromaDirectorySelection,
 } from './groma-filesystem.ts'
 import {
   type ProjectProfile,
@@ -22,13 +23,13 @@ export interface GromaInitPrompts {
 }
 
 export interface GromaInitResult {
-  directory: GromaDirectory
+  directory: string
   projectName: string
   status: 'initialized' | 'unchanged' | 'updated'
 }
 
 /** A storage folder alone is not a project; both initialization records must exist. */
-export function gromaInitialization(repositoryRoot: string): { directory?: GromaDirectory; initialized: boolean } {
+export function gromaInitialization(repositoryRoot: string): { directory?: string; initialized: boolean } {
   const filesystem = GromaFileSystem.find(repositoryRoot)
   return {
     directory: filesystem?.directory,
@@ -63,12 +64,11 @@ async function requiredProjectName(
 }
 
 async function requiredDirectory(
-  supplied: string | undefined,
   prompts: GromaInitPrompts | undefined,
 ): Promise<string> {
-  const directory = (supplied ?? await prompts?.directory())?.trim()
+  const directory = (await prompts?.directory())?.trim()
   if (!directory) {
-    throw new Error('--directory is required when Groma is not initialized')
+    throw new Error('--directory is required when Groma is not initialized; use groma, .groma, or a project-relative path')
   }
   return directory
 }
@@ -89,11 +89,14 @@ export async function initializeGroma(
     prompts,
   )
   const requestedDirectory = existing?.directory
-    ?? await requiredDirectory(input.directory, prompts)
+    ?? input.directory
+    ?? readGromaDirectorySelection(repositoryRoot)
+    ?? await requiredDirectory(prompts)
   const filesystem = GromaFileSystem.initialize(
     repositoryRoot,
     existing === undefined ? requestedDirectory : input.directory,
   )
+  writeGromaDirectorySelection(repositoryRoot, filesystem.directory)
 
   const status = await filesystem.withAccess(async () => {
     const current = await existingProjectProfile(filesystem)

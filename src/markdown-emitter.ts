@@ -15,9 +15,14 @@ export async function parsedDocument(sourceFilename: string, source: string): Pr
 }
 
 /** Save must pass the same semantic validation as the next read before changing the file. */
-export async function validateElementSource(documents: ArchitectureDocument[], sourceFilename: string, source: string): Promise<void> {
+export async function validateElementSource(
+  documents: ArchitectureDocument[],
+  sourceFilename: string,
+  source: string,
+  gromaRoot?: string,
+): Promise<void> {
   const document = await parsedDocument(sourceFilename, source)
-  buildArchitectureModel([...documents.filter(item => item.sourceFilename !== sourceFilename), document])
+  buildArchitectureModel([...documents.filter(item => item.sourceFilename !== sourceFilename), document], gromaRoot)
 }
 
 /** Comma-separated OKF tags to add to or remove from a record's current list. */

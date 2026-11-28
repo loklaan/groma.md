@@ -96,6 +96,7 @@ export async function saveRelationships(
   elements: readonly Owner[],
   before: readonly StoredRelationship[],
   after: readonly StoredRelationship[],
+  gromaRoot?: string,
 ): Promise<void> {
   const elementsById = new Map(elements.map(element => [element.id, element]))
   const writes = new Map<string, string>()
@@ -108,6 +109,6 @@ export async function saveRelationships(
     writes.set(filename, source)
   }
   if (!writes.size) return
-  buildArchitectureModel(documents.map(document => replacements.get(document.sourceFilename) ?? document))
+  buildArchitectureModel(documents.map(document => replacements.get(document.sourceFilename) ?? document), gromaRoot)
   for (const [filename, source] of writes) await writeDocument(repositoryRoot, filename, source)
 }

@@ -59,7 +59,7 @@ function connectionCounts(relationships: readonly ArchitectureRelationship[]): M
 export function annotateArchitecture(
   records: ArchitectureRecords,
 ): AnnotatedArchitectureModel {
-  const model = buildArchitectureModel(records.documents)
+  const model = buildArchitectureModel(records.documents, records.gromaRoot)
   const counts = connectionCounts(model.relationships)
   const byId = new Map(model.elements.map(element => [element.id, element]))
   const documents = new Map(records.documents.map(document => [document.sourceFilename, document]))
@@ -92,7 +92,7 @@ export function annotateArchitecture(
   return {
     flows,
     groups: groups.map(({ memberIds, sourceFilename, ...group }) => group),
-    drafts: records.drafts.map(document => draftRecordOf(document).id).sort(),
+    drafts: records.drafts.map(document => draftRecordOf(document, records.gromaRoot).id).sort(),
     elements: withDirectChildren(elements),
     relationships: model.relationships.map((relationship, index) => {
       const source = byId.get(relationship.sourceId)!

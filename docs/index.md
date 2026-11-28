@@ -6,8 +6,9 @@ records as a strict OKF v0.2 application profile.
 
 `groma init` starts by creating the Git repository when needed, then sets the
 project name and storage root. It uses the visible `groma/` directory by
-default or the hidden `.groma/` directory when selected. When `config.json`
-lists Backlog.md, its CLI is available and Backlog.md is not
+default, the hidden `.groma/` directory when selected, or a custom
+project-relative path recorded in the root `groma.config.json`. When
+`config.json` lists Backlog.md, its CLI is available and Backlog.md is not
 yet initialized, the same command initializes Backlog.md and writes its
 AGENTS.md CLI nudge. Existing Git and
 Backlog.md projects stay unchanged. Running it again edits the current project
@@ -29,6 +30,9 @@ Git when needed, and Backlog.md when `config.json` already lists it:
 ```bash
 groma init "Shop" --directory groma
 ```
+
+A project-relative path such as `doc/architecture` stores the architecture there
+and records it in `groma.config.json`.
 
 ## See
 

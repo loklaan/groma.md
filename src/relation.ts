@@ -1,6 +1,7 @@
 import { buildArchitectureModel } from './architecture-model.ts'
 import { loadArchitecture } from './architecture-reader.ts'
 import { resolveFlows } from './flow-model.ts'
+import { GromaFileSystem } from './groma-filesystem.ts'
 import { requireText } from './naming.ts'
 import { isVirtualComponent } from './origin.ts'
 import { allowsNamedElements, storedRelationships, type StoredRelationship } from './relationship-markdown.ts'
@@ -37,7 +38,7 @@ type Sentence = Pick<RelationshipConnection, 'description' | 'technology' | 'sta
 async function loadEnds(repositoryRoot: string, input: RelationEnds): Promise<Ends> {
   const records = await loadArchitecture(repositoryRoot)
   const { documents } = records
-  const model = buildArchitectureModel(documents)
+  const model = buildArchitectureModel(documents, records.gromaRoot)
   const index = sourceIndex(model.elements)
   const source = index.owner(input.source) ?? index.resolve(input.source)
   if (!source) throw new Error(`unknown source "${input.source}"`)
@@ -51,7 +52,7 @@ async function loadEnds(repositoryRoot: string, input: RelationEnds): Promise<En
   }
   const connections = storedRelationships(documents, model.elements, (_code, filename, message) => {
     throw new Error(`${filename}: ${message}`)
-  })
+  }, records.gromaRoot)
   const row = [...connections].sort((left, right) => Number(right.authored) - Number(left.authored))
     .find(item => item.source === input.source && item.target === input.target)
   return { rows: connections, records, model, input, source, target, row }
@@ -70,7 +71,7 @@ async function writeRow(
   const rows = ends.rows.filter(row => row !== change.drop)
   if (change.add) rows.push({ ...ends.input, ...change.add, authored: true, document: ends.source.sourceFilename })
   await saveRelationships(repositoryRoot, ends.records.documents, ends.model.elements, ends.rows,
-    placeRelationships(rows, ends.model.elements))
+    placeRelationships(rows, ends.model.elements), GromaFileSystem.open(repositoryRoot).directory)
   return ends.source.id
 }
 

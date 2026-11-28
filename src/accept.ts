@@ -9,7 +9,8 @@ export async function acceptGhost(
   repositoryRoot: string,
   id: string,
 ): Promise<AcceptResult> {
-  const model = buildArchitectureModel((await loadArchitecture(repositoryRoot)).documents)
+  const records = await loadArchitecture(repositoryRoot)
+  const model = buildArchitectureModel(records.documents, records.gromaRoot)
   const element = model.elements.find(candidate => candidate.id === id)
   if (element === undefined || element.status !== 'draft') return 'not-draft'
   if (element.code.length === 0) return 'unmatched'

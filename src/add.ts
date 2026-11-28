@@ -109,7 +109,7 @@ export async function addThing(repositoryRoot: string, input: AddInput): Promise
   }
   if (input.thing === 'group') {
     const records = await loadArchitecture(repositoryRoot)
-    return addGroup(groupContext(repositoryRoot, records, buildArchitectureModel(records.documents)), {
+    return addGroup(groupContext(repositoryRoot, records, buildArchitectureModel(records.documents, records.gromaRoot)), {
       name: input.name,
       members: input.members ?? [],
       description: input.description,
@@ -120,7 +120,7 @@ export async function addThing(repositoryRoot: string, input: AddInput): Promise
   const thing = requireThing(input.thing, name)
   const filesystem = GromaFileSystem.open(repositoryRoot)
   const records = await loadArchitecture(repositoryRoot)
-  const model = buildArchitectureModel(records.documents)
+  const model = buildArchitectureModel(records.documents, records.gromaRoot)
   const id = freeId(records, model, name)
   const { destination, source } = declaredDocument(filesystem.sourceFilename(), model.elements, id, thing, input)
   if (filesystem.exists(filesystem.relative(destination))) {

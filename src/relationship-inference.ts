@@ -2,6 +2,7 @@ import type { ScanDiagnostic, ScanInvocation, ScanObservation, ScanOperation } f
 
 import { loadArchitecture } from './architecture-reader.ts'
 import { buildArchitectureModel } from './architecture-model.ts'
+import { GromaFileSystem } from './groma-filesystem.ts'
 import { httpRelationships } from './http-relationships.ts'
 import { storedRelationships, type StoredRelationship } from './relationship-markdown.ts'
 import { placeRelationships, saveRelationships } from './relationship-storage.ts'
@@ -83,10 +84,10 @@ export async function refreshDerivedRelationships(
   observations: readonly ScanObservation[],
 ): Promise<ScanDiagnostic[]> {
   const records = await loadArchitecture(repositoryRoot)
-  const model = buildArchitectureModel(records.documents)
+  const model = buildArchitectureModel(records.documents, records.gromaRoot)
   const stored = storedRelationships(records.documents, model.elements, (_code, filename, message) => {
     throw new Error(`${filename}: ${message}`)
-  })
+  }, records.gromaRoot)
   const index = sourceIndex(model.elements)
   const active = new Set(observations.map(observation => observation.scanner.id))
   const retained = stored.filter(row => !row.authored && row.technology.split(', ').some(id => !active.has(id)))
@@ -96,6 +97,7 @@ export async function refreshDerivedRelationships(
     .filter(row => !protectedPairs.has(`${row.source}\0${row.target}`))
     .map(row => ({ ...row, document: index.owner(row.source)!.sourceFilename }))
   const next = placeRelationships([...stored.filter(row => row.authored), ...retained, ...refreshed], model.elements)
-  await saveRelationships(repositoryRoot, records.documents, model.elements, stored, next)
+  await saveRelationships(repositoryRoot, records.documents, model.elements, stored, next,
+    GromaFileSystem.open(repositoryRoot).directory)
   return conflicts
 }

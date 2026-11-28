@@ -56,6 +56,8 @@ export interface WorldRecord {
 export interface World {
   byId: Map<string, WorldRecord>
   byCodeFile: Map<string, WorldRecord>
+  /** The selected Groma directory, relative to the repository root. */
+  gromaRoot: string
   /** Ids held by flows, groups and draft records: taken, although no scan record carries them. */
   otherIds: Set<string>
 }
@@ -79,7 +81,12 @@ function worldRecord(document: ArchitectureDocument): WorldRecord | undefined {
 }
 
 function indexWorld(records: ArchitectureRecords): World {
-  const world: World = { byId: new Map(), byCodeFile: new Map(), otherIds: new Set(otherRecordIds(records).keys()) }
+  const world: World = {
+    byId: new Map(),
+    byCodeFile: new Map(),
+    gromaRoot: records.gromaRoot,
+    otherIds: new Set(otherRecordIds(records).keys()),
+  }
   for (const document of records.documents) {
     const record = worldRecord(document)
     if (record === undefined) continue
@@ -253,7 +260,8 @@ function commonParent(world: World, parents: WorldRecord[]): WorldRecord | undef
 }
 
 function internalSystems(world: World): WorldRecord[] {
-  return [...world.byId.values()].filter(record => record.kind === 'system' && !isExternalPath(record.sourceFilename))
+  return [...world.byId.values()].filter(record => record.kind === 'system'
+    && !isExternalPath(record.sourceFilename, world.gromaRoot))
 }
 
 /** The record availableId named for this name and parent: its candidates up to the first free one. */
@@ -459,10 +467,10 @@ export async function reconcileScanObservations(
     const summary: ScanSummary = { created: 0, refreshed: 0, matched: 0 }
     if (!observations.length) return summary
     const records = await loadArchitecture(repositoryRoot)
-    const model = buildArchitectureModel(records.documents)
+    const model = buildArchitectureModel(records.documents, records.gromaRoot)
     const connections = storedConnections(records.documents, model.elements, (_code, file, message) => {
       throw new Error(`${file}: ${message}`)
-    })
+    }, records.gromaRoot)
     const active = new Set(observations.map(observation => observation.scanner.id))
     // Derived technology lists the contributing scanner IDs. Incomplete evidence cannot replace that pair.
     const retained = connections.filter(row => !row.authored && row.technology.split(', ').some(id => !active.has(id)))

@@ -2,7 +2,7 @@ import { subscribe } from '@parcel/watcher'
 import type { AsyncSubscription } from '@parcel/watcher'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import type { Dirent } from 'node:fs'
 import {
   mkdir,
@@ -121,23 +121,116 @@ async function readConsistently<T>(root: string, operation: () => Promise<T>, ti
 
 export const gromaDirectories = ['groma', '.groma'] as const
 
+/** The project-relative directory every architecture command uses. */
+export type GromaDirectory = string
+
+/** The root file that selects a directory other than the two defaults. */
+export const ROOT_CONFIG_FILENAME = 'groma.config.json'
+
 /** The one sentence every command prints when the repository has no Groma directory. */
 export const NOT_INITIALIZED = 'Groma is not initialized here. Run groma init.'
 
-export type GromaDirectory = typeof gromaDirectories[number]
-
-function isGromaDirectory(value: string): value is GromaDirectory {
-  return gromaDirectories.includes(value as GromaDirectory)
+function isDefaultDirectory(value: string): boolean {
+  return (gromaDirectories as readonly string[]).includes(value)
 }
 
-function selectedDirectory(repositoryRoot: string): GromaDirectory | undefined {
+/** Trim a project-relative directory to one POSIX path, rejecting anything that leaves the repository. */
+export function normalizeGromaDirectory(value: string): string {
+  const trimmed = value.trim().replaceAll('\\', '/')
+  if (trimmed.startsWith('/') || /^[A-Za-z]:/.test(trimmed)) {
+    throw new Error('Groma directory must be project-relative, not absolute')
+  }
+  const candidate = trimmed.replace(/^(?:\.\/)+/, '').replace(/\/+$/, '')
+  if (candidate === '' || candidate === '.') {
+    throw new Error('Groma directory must name a project-relative directory')
+  }
+  const segments = candidate.split('/')
+  if (segments.includes('..')) {
+    throw new Error('Groma directory must not leave the project')
+  }
+  if (segments.includes('.git')) {
+    throw new Error('Groma directory must not be .git')
+  }
+  if (segments.some(segment => segment === '' || segment === '.')) {
+    throw new Error('Groma directory must be a normalized project-relative path')
+  }
+  return candidate
+}
+
+/** The directory a root config source selects, or undefined when it selects nothing. */
+export function parseGromaDirectorySelection(
+  source: string,
+  sourceFilename = ROOT_CONFIG_FILENAME,
+): string | undefined {
+  let value: unknown
+  try {
+    value = JSON.parse(source)
+  } catch {
+    throw new Error(`${sourceFilename} must contain valid JSON`)
+  }
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`${sourceFilename} must be an object`)
+  }
+  const config = value as Record<string, unknown>
+  const keys = Object.keys(config)
+  if (keys.some(key => key !== 'groma_directory' && key !== 'gromaDirectory')) {
+    throw new Error(`${sourceFilename} sets only groma_directory`)
+  }
+  if (keys.length > 1) {
+    throw new Error(`${sourceFilename} sets groma_directory or gromaDirectory, not both`)
+  }
+  if (keys.length === 0) return undefined
+  const key = keys[0]!
+  if (typeof config[key] !== 'string') {
+    throw new Error(`${sourceFilename} ${key} must be a project-relative path`)
+  }
+  try {
+    return normalizeGromaDirectory(config[key] as string)
+  } catch (error) {
+    throw new Error(`${sourceFilename} ${key}: ${(error as Error).message}`)
+  }
+}
+
+/** The custom directory the root config selects, or undefined when it selects nothing. */
+export function readGromaDirectorySelection(root: string): string | undefined {
+  const filename = path.join(root, ROOT_CONFIG_FILENAME)
+  if (!existsSync(filename)) return undefined
+  return parseGromaDirectorySelection(readFileSync(filename, 'utf8'))
+}
+
+/** Whether a repository file is Groma's root config or inside the selected architecture directory. */
+export function isGromaOwnedFile(file: string, gromaRoot: string | undefined): boolean {
+  return file === ROOT_CONFIG_FILENAME
+    || (gromaRoot !== undefined && (file === gromaRoot || file.startsWith(`${gromaRoot}/`)))
+}
+
+/** Records the selected directory in the root config; the two defaults need no file. */
+export function writeGromaDirectorySelection(root: string, directory: string): void {
+  const normalized = normalizeGromaDirectory(directory)
+  const filename = path.join(root, ROOT_CONFIG_FILENAME)
+  if (isDefaultDirectory(normalized) && !existsSync(filename)) return
+  const temporary = `${filename}.${process.pid}.${Date.now()}.tmp`
+  writeFileSync(temporary, `${JSON.stringify({ groma_directory: normalized })}\n`)
+  renameSync(temporary, filename)
+}
+
+/** A default directory that already exists on disk; both at once are ambiguous. */
+function existingDefaultDirectory(root: string): GromaDirectory | undefined {
   const found = gromaDirectories.filter(directory => {
-    return existsSync(path.join(repositoryRoot, directory))
+    return existsSync(path.join(root, directory))
   })
   if (found.length > 1) {
     throw new Error('Both groma/ and .groma/ exist; keep one Groma directory')
   }
   return found[0]
+}
+
+function selectedDirectory(repositoryRoot: string): GromaDirectory | undefined {
+  const configured = readGromaDirectorySelection(repositoryRoot)
+  if (configured !== undefined) {
+    return existsSync(path.join(repositoryRoot, ...configured.split('/'))) ? configured : undefined
+  }
+  return existingDefaultDirectory(repositoryRoot)
 }
 
 export class GromaFileSystem {
@@ -169,17 +262,20 @@ export class GromaFileSystem {
     requestedDirectory?: string,
   ): GromaFileSystem {
     const root = path.resolve(repositoryRoot)
-    const existing = selectedDirectory(root)
+    const requested = requestedDirectory === undefined
+      ? undefined
+      : normalizeGromaDirectory(requestedDirectory)
+    const existing = readGromaDirectorySelection(root) ?? existingDefaultDirectory(root)
     if (existing !== undefined) {
-      if (requestedDirectory !== undefined && requestedDirectory !== existing) {
+      if (requested !== undefined && requested !== existing) {
         throw new Error(`Groma already uses ${existing}/`)
       }
       return new GromaFileSystem(root, existing)
     }
-    if (requestedDirectory === undefined || !isGromaDirectory(requestedDirectory)) {
-      throw new Error('Groma directory must be groma or .groma')
+    if (requested === undefined) {
+      throw new Error('Groma directory must be groma, .groma, or a project-relative path')
     }
-    return new GromaFileSystem(root, requestedDirectory)
+    return new GromaFileSystem(root, requested)
   }
 
   sourceFilename(relative = ''): string {

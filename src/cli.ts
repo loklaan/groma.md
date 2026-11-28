@@ -252,7 +252,7 @@ program
   .command('init')
   .description('Initialize this repository for Groma')
   .argument('[project-name]', 'project name')
-  .option('--directory <directory>', 'groma or .groma')
+  .option('--directory <directory>', 'groma, .groma, or a project-relative path')
   .action(async (projectName: string | undefined, options) => {
     await initializeProject(projectName, options.directory)
   })

@@ -30,9 +30,16 @@ export function draftRecordPath(root: string, id: string): string {
   return `${root}/drafts/${id}.md`
 }
 
+/** The path below the selected Groma directory (default `groma/` or `.groma/`), whatever its depth. */
+export function relativeToGromaRoot(sourceFilename: string, gromaRoot?: string): string {
+  if (gromaRoot === undefined) return sourceFilename.split('/').slice(1).join('/')
+  const prefix = `${gromaRoot}/`
+  return sourceFilename.startsWith(prefix) ? sourceFilename.slice(prefix.length) : sourceFilename
+}
+
 /** A system stored under externals/ is outside the architecture boundary. */
-export function isExternalPath(sourceFilename: string): boolean {
-  return sourceFilename.split('/')[1] === 'externals'
+export function isExternalPath(sourceFilename: string, gromaRoot?: string): boolean {
+  return relativeToGromaRoot(sourceFilename, gromaRoot).split('/')[0] === 'externals'
 }
 
 /** Names no element may take, since Markdown tooling reserves them. */

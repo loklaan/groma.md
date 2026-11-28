@@ -24,7 +24,7 @@ export async function removeThing(repositoryRoot: string, { id, relation }: Remo
   if (relation !== undefined) return removeRelation(repositoryRoot, { source: id, target: relation })
   const records = await loadArchitecture(repositoryRoot)
   const graph = annotateArchitecture(records)
-  const model = buildArchitectureModel(records.documents)
+  const model = buildArchitectureModel(records.documents, records.gromaRoot)
   const context = groupContext(repositoryRoot, records, model)
   const flow = graph.flows.find(candidate => candidate.id === id)
   if (flow !== undefined) {
@@ -38,7 +38,7 @@ export async function removeThing(repositoryRoot: string, { id, relation }: Remo
     const document = records.documents.find(record => record.sourceFilename === element.sourceFilename)!
     const rows = storedRelationships([document], model.elements, (_code, filename, message) => {
       throw new Error(`${filename}: ${message}`)
-    })
+    }, records.gromaRoot)
     if (rows.some(row => row.source !== element.id && !element.code.some(reference => reference.file === row.source))) {
       throw new Error(`cannot remove ${id}: detached source relationships are waiting here; run groma scan first`)
     }
@@ -50,7 +50,7 @@ export async function removeThing(repositoryRoot: string, { id, relation }: Remo
   const group = context.groups.find(candidate => candidate.id === id)
   if (group !== undefined) return removeGroup(context, group)
 
-  const record = records.drafts.map(draftRecordOf).find(candidate => candidate.id === id)
+  const record = records.drafts.map(document => draftRecordOf(document, records.gromaRoot)).find(candidate => candidate.id === id)
   if (record === undefined) throw new Error(`unknown id "${id}"`)
   const blocker = draftRemovalBlocker(graph, id)
   if (blocker !== undefined) throw new Error(blocker)

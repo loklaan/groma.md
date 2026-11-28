@@ -101,7 +101,7 @@ groma view src/orders.ts    # the owner of this file and its relationships
 
 ## Plain Markdown, C4, OKF
 
-The architecture lives in a `groma/` folder as an [Open Knowledge Format 0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md) bundle: one Markdown document per element (with its relationships), plus records for flows and drafts. C4 gives the structure, OKF keeps it portable, and the documents stay readable without groma.md. [Architecture Markdown contract](docs/component-markdown.md)
+The architecture lives in a selected directory (by default `groma/`) as an [Open Knowledge Format 0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md) bundle: one Markdown document per element (with its relationships), plus records for flows and drafts. C4 gives the structure, OKF keeps it portable, and the documents stay readable without groma.md. [Architecture Markdown contract](docs/component-markdown.md)
 
 ## Languages
 
@@ -158,7 +158,7 @@ Yes. The architecture is Markdown in the same repository, so its changes are par
 
 > ### What happens if I stop using groma.md?
 
-Nothing breaks. The architecture stays in your repository as ordinary Markdown in the Open Knowledge Format: one document per element, linked to each other, readable on GitHub or in any editor. To remove groma.md, delete the `groma/` folder and the block between `<!-- groma:start -->` and `<!-- groma:end -->` in your AGENTS.md or CLAUDE.md.
+Nothing breaks. The architecture stays in your repository as ordinary Markdown in the Open Knowledge Format: one document per element, linked to each other, readable on GitHub or in any editor. To remove groma.md, delete the selected architecture folder (by default `groma/`) and the block between `<!-- groma:start -->` and `<!-- groma:end -->` in your AGENTS.md or CLAUDE.md.
 
 > ### Which languages does it support?
 

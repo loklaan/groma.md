@@ -59,6 +59,8 @@ export interface ArchitectureDocument {
 
 /** Every Markdown record under the Groma directory, read in one pass. */
 export interface ArchitectureRecords {
+  /** The selected Groma directory, relative to the repository root. */
+  gromaRoot: string
   flows: ArchitectureDocument[]
   /** Group records under groups/. */
   groups: ArchitectureDocument[]
@@ -141,6 +143,8 @@ export interface ArchitectureRelationship {
 }
 
 export interface ArchitectureModel {
+  /** The selected Groma directory, relative to the repository root. */
+  gromaRoot: string
   elements: ArchitectureElement[]
   relationships: ArchitectureRelationship[]
 }

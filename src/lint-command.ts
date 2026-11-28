@@ -11,7 +11,7 @@ import { loadScannerRegistry } from './scanner/registry.ts'
 async function lintArchitecture(repositoryRoot: string, window: ListWindow): Promise<number> {
   const { owners, registry } = await GromaFileSystem.open(repositoryRoot).withRead(async () => {
     const records = await loadArchitecture(repositoryRoot)
-    const model = buildArchitectureModel(records.documents)
+    const model = buildArchitectureModel(records.documents, records.gromaRoot)
     return { owners: sourceIndex(model.elements).byFile, registry: await loadScannerRegistry(repositoryRoot) }
   })
   const { observations, failures } = await registry.collectObservations(repositoryRoot)

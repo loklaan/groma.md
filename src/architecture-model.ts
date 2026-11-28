@@ -1,5 +1,5 @@
 import { elementOverview } from './architecture-markdown.ts'
-import { isExternalPath } from './architecture-path.ts'
+import { isExternalPath, relativeToGromaRoot } from './architecture-path.ts'
 import { codeReferencesOf } from './code-reference.ts'
 import { COLOR_NAMES, isColorName } from './colors.ts'
 import { isIconName } from './icons.ts'
@@ -149,12 +149,12 @@ function draftOf(groma: Record<string, unknown>, sourceFilename: string): string
   return draft
 }
 
-function documentToElement(document: ArchitectureDocument): ArchitectureElement {
+function documentToElement(document: ArchitectureDocument, gromaRoot: string): ArchitectureElement {
   const { sourceFilename } = document
   const groma = requireGromaMapping(document.frontmatter, sourceFilename)
   validateGromaFields(groma, sourceFilename)
   const { id, kind, title, description } = identityOf(document, groma)
-  const external = isExternalPath(sourceFilename)
+  const external = isExternalPath(sourceFilename, gromaRoot)
   if (external && kind !== 'system') {
     invalidElement(sourceFilename, `only a system can live under externals/, but "${id}" is a ${kind}`)
   }
@@ -266,13 +266,8 @@ function validateContainment(
   }
 }
 
-/** The path below the Groma directory, whichever of groma/ or .groma/ holds it. */
-function relativeToGromaRoot(sourceFilename: string): string {
-  return sourceFilename.split('/').slice(1).join('/')
-}
-
-function validateElementLocation(element: ArchitectureElement): void {
-  const relative = relativeToGromaRoot(element.sourceFilename)
+function validateElementLocation(element: ArchitectureElement, gromaRoot: string): void {
+  const relative = relativeToGromaRoot(element.sourceFilename, gromaRoot)
   const patterns: Record<C4Kind, RegExp> = {
     actor: /^actors\/[^/]+\.md$/,
     system: element.external ? /^externals\/[^/]+\.md$/ : /^systems\/[^/]+\/system\.md$/,
@@ -290,6 +285,7 @@ function validateElementLocation(element: ArchitectureElement): void {
 
 export function buildArchitectureModel(
   sourceDocuments: readonly ArchitectureDocument[],
+  gromaRoot = 'groma',
 ): ArchitectureModel {
   const documents = [...sourceDocuments]
     .sort((left, right) => compareStrings(left.sourceFilename, right.sourceFilename))
@@ -297,8 +293,8 @@ export function buildArchitectureModel(
   const elementsById = new Map<string, ArchitectureElement>()
 
   for (const document of documents) {
-    const element = documentToElement(document)
-    validateElementLocation(element)
+    const element = documentToElement(document, gromaRoot)
+    validateElementLocation(element, gromaRoot)
     const first = elementsById.get(element.id)
 
     if (first) {
@@ -317,6 +313,7 @@ export function buildArchitectureModel(
   elements.sort((left, right) => compareStrings(left.id, right.id))
 
   return deepFreeze({
+    gromaRoot,
     elements,
     relationships: sourceRelationships(elements, storedConnections(
       documents,
@@ -324,6 +321,7 @@ export function buildArchitectureModel(
       (code, filename, message) => {
         throw new ArchitectureModelError(code, filename, message)
       },
+      gromaRoot,
     )),
   })
 }
@@ -336,7 +334,7 @@ export interface DraftRecord {
   sourceFilename: string
 }
 
-export function draftRecordOf(document: ArchitectureDocument): DraftRecord {
+export function draftRecordOf(document: ArchitectureDocument, gromaRoot?: string): DraftRecord {
   const { sourceFilename } = document
   const invalid = (message: string): never => {
     throw new ArchitectureModelError('INVALID_DRAFT', sourceFilename, message)
@@ -344,7 +342,7 @@ export function draftRecordOf(document: ArchitectureDocument): DraftRecord {
   if (document.frontmatter.type !== DRAFT_TYPE) invalid(`draft record requires type "${DRAFT_TYPE}"`)
   const groma = requireGromaMapping(document.frontmatter, sourceFilename)
   const id = requireId(groma.id, sourceFilename, 'draft record')
-  if (relativeToGromaRoot(sourceFilename) !== `drafts/${id}.md`) {
+  if (relativeToGromaRoot(sourceFilename, gromaRoot) !== `drafts/${id}.md`) {
     invalid(`draft record "${id}" must be stored at drafts/${id}.md`)
   }
   return {
@@ -357,7 +355,7 @@ export function draftRecordOf(document: ArchitectureDocument): DraftRecord {
 
 /** The draft a writer may point at: one whose record exists. */
 export function requireDraftRecord(records: ArchitectureRecords, draft: string): string {
-  if (!records.drafts.some(document => draftRecordOf(document).id === draft)) {
+  if (!records.drafts.some(document => draftRecordOf(document, records.gromaRoot).id === draft)) {
     throw new Error(`unknown draft "${draft}"`)
   }
   return draft

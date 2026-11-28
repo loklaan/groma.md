@@ -183,7 +183,7 @@ async function requireLoadableResult(
     }))
   let model: ArchitectureModel
   try {
-    model = buildArchitectureModel(await afterWrite(context.records.documents))
+    model = buildArchitectureModel(await afterWrite(context.records.documents), context.records.gromaRoot)
     resolveGroups(await afterWrite(context.records.groups), model)
   } catch (error) {
     throw new Error(`cannot change "${target.id}": ${error instanceof Error ? error.message : String(error)}`)
@@ -305,7 +305,7 @@ async function combineElements(
   const documents = new Set([target.sourceFilename, ...sources.map(source => source.sourceFilename)])
   const rows = storedRelationships(context.records.documents, context.model.elements, (_code, filename, message) => {
     throw new Error(`${filename}: ${message}`)
-  }).filter(row => documents.has(row.document))
+  }, context.records.gromaRoot).filter(row => documents.has(row.document))
   const elementsById = new Map(context.model.elements.map(element => [element.id, element]))
   return {
     targetSource: withStoredRelationships(withGromaCode(targetSource, combinedCode([target, ...sources])),
@@ -392,7 +392,7 @@ export async function completeContainerPlacement(
 ): Promise<void> {
   if (parents.size === 0) return
   const records = await loadArchitecture(repositoryRoot)
-  const model = buildArchitectureModel(records.documents)
+  const model = buildArchitectureModel(records.documents, records.gromaRoot)
   const byId = new Map(model.elements.map(element => [element.id, element]))
   const filesystem = GromaFileSystem.open(repositoryRoot)
   const context = { ...groupContext(repositoryRoot, records, model), filesystem, byId }

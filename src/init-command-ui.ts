@@ -30,7 +30,6 @@ import { styleText, stripVTControlCharacters } from 'node:util'
 
 import { GROMA_ACCENT, GROMA_ACCENT_ON_LIGHT } from './brand.ts'
 import type { InitCommandUi } from './init-command.ts'
-import type { GromaDirectory } from './groma-filesystem.ts'
 
 const output = process.stdout
 
@@ -72,13 +71,14 @@ async function textPrompt(
   message: string,
   accent: (value: string) => string,
   current?: string,
+  requirement = 'Project name is required.',
 ): Promise<string | symbol | undefined> {
   return new TextPrompt({
     defaultValue: current,
     placeholder: current,
     validate: candidate => (candidate ?? current)?.trim()
       ? undefined
-      : 'Project name is required.',
+      : requirement,
     render() {
       const heading = `${promptSymbol(this.state, accent)}  ${message}\n`
       const placeholder = current
@@ -206,15 +206,25 @@ export function createClackInitUi(): InitCommandUi {
       'Backlog.md is not installed. Install it for project tasks?',
       accent,
     )),
-    directory: async () => selected(await selectPrompt<GromaDirectory>(
-      'Where should Groma store the architecture?',
-      [
-        { label: 'groma/ (recommended)', value: 'groma', hint: 'Visible beside the source code' },
-        { label: '.groma/', value: '.groma', hint: 'Hidden architecture directory' },
-      ],
-      accent,
-      'groma',
-    )),
+    directory: async () => {
+      const choice = selected(await selectPrompt<string>(
+        'Where should Groma store the architecture?',
+        [
+          { label: 'groma/ (recommended)', value: 'groma', hint: 'Visible beside the source code' },
+          { label: '.groma/', value: '.groma', hint: 'Hidden architecture directory' },
+          { label: 'Custom project-relative path…', value: 'custom' },
+        ],
+        accent,
+        'groma',
+      ))
+      if (choice !== 'custom') return choice
+      return selected(await textPrompt(
+        'Groma directory (project-relative)',
+        accent,
+        'doc/architecture',
+        'Groma directory is required.',
+      ))
+    },
     error: message => output.write(`${styleText('red', S_STEP_ERROR)}  ${message}\n`),
     install: async (message, operation) => {
       const progress = spinner({ styleFrame: accent })

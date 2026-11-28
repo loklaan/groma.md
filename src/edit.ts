@@ -8,6 +8,7 @@ import { loadArchitecture } from './architecture-reader.ts'
 import { curateElement } from './curate.ts'
 import type { StructuralResult } from './curate.ts'
 import { withElementLinks } from './element-links.ts'
+import { GromaFileSystem } from './groma-filesystem.ts'
 import {
   readDocument,
   replaceLeadProse,
@@ -135,7 +136,7 @@ async function elementMeaning(
 ): Promise<string> {
   if (input.draft) requireDraftRecord(records, input.draft)
   const source = withMeaning(await readDocument(repositoryRoot, element.sourceFilename), input)
-  await validateElementSource(records.documents, element.sourceFilename, source)
+  await validateElementSource(records.documents, element.sourceFilename, source, GromaFileSystem.open(repositoryRoot).directory)
   return source
 }
 
@@ -167,7 +168,7 @@ async function editGroupOrDraft(
     }
     return editGroup(context, group, input)
   }
-  const record = records.drafts.map(draftRecordOf).find(candidate => candidate.id === input.id)
+  const record = records.drafts.map(document => draftRecordOf(document, records.gromaRoot)).find(candidate => candidate.id === input.id)
   if (record === undefined) throw new Error(`unknown id "${input.id}"`)
   return editDraftRecord(repositoryRoot, record, input)
 }
@@ -195,7 +196,7 @@ export async function editArchitecture(
   if (input.relation !== undefined) return editRelationRow(repositoryRoot, input, input.relation)
   if (input.id === 'project') return editProject(repositoryRoot, input)
   const records = await loadArchitecture(repositoryRoot)
-  const model = buildArchitectureModel(records.documents)
+  const model = buildArchitectureModel(records.documents, records.gromaRoot)
   const flow = records.flows.find(document => requireGromaMapping(document.frontmatter, document.sourceFilename).id === input.id)
   if (flow !== undefined) {
     if (input.newId !== undefined) throw new Error('--id renames systems, containers, and components')
@@ -219,7 +220,7 @@ async function editSeveralElements(
     throw new Error('with several elements, use only --add-tags, --remove-tags, --color or --icon and supply at least one')
   }
   const records = await loadArchitecture(repositoryRoot)
-  const model = buildArchitectureModel(records.documents)
+  const model = buildArchitectureModel(records.documents, records.gromaRoot)
   const byId = new Map(model.elements.map(element => [element.id, element]))
   const affectedIds = [input.id, ...alsoIds]
   // Only the fields several elements take reach the documents, whatever else the input carries.
@@ -295,7 +296,7 @@ async function editElement(
  */
 async function relinkElement(repositoryRoot: string, elementId: string): Promise<string[]> {
   const records = await loadArchitecture(repositoryRoot)
-  const element = buildArchitectureModel(records.documents).elements.find(candidate => candidate.id === elementId)!
+  const element = buildArchitectureModel(records.documents, records.gromaRoot).elements.find(candidate => candidate.id === elementId)!
   const kept: [readonly ArchitectureDocument[], ReadonlySet<string>][] = [
     [records.documents, relationshipSections],
     [records.flows, stepsSection],

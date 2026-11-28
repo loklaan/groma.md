@@ -1,5 +1,6 @@
 import { collectNodes, elementOverview, nodeText, relationshipTargetFilename } from './architecture-markdown.ts'
 import { ArchitectureModelError, appearanceOf, tagsOf } from './architecture-model.ts'
+import { relativeToGromaRoot } from './architecture-path.ts'
 import { isArchitectureId } from './naming.ts'
 import { requireGromaMapping } from './okf-profile.ts'
 import type {
@@ -60,7 +61,7 @@ function documentToGroup(document: ArchitectureDocument, model: ArchitectureMode
   const groma = requireGromaMapping(document.frontmatter, document.sourceFilename)
   const id = groma.id
   if (typeof id !== 'string' || !isArchitectureId(id)) invalid(document, 'groma.id must be lowercase kebab-case')
-  if (document.sourceFilename.split('/').slice(1).join('/') !== `groups/${id}.md`) {
+  if (relativeToGromaRoot(document.sourceFilename, model.gromaRoot) !== `groups/${id}.md`) {
     invalid(document, `group must be stored at groups/${id}.md`)
   }
   if (Object.keys(groma).some(field => !['id', 'color', 'icon'].includes(field))) {

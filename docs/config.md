@@ -18,6 +18,28 @@ colleagues who pull the project get the same selected plugins and project settin
 }
 ```
 
+## Custom directory
+
+Groma uses `groma/` by default, or `.groma/` when that exists. A root
+`groma.config.json` can select another project-relative directory, such as
+`doc/architecture/` or `support/groma/`:
+
+```json
+{ "groma_directory": "support/groma" }
+```
+
+`gromaDirectory` is accepted as an alias; set one key, not both. The path is
+relative to the repository root, uses `/` separators, and must not be empty,
+absolute, leave the repository with `..`, or name `.git`. A selected directory
+wins over an existing `groma/` or `.groma/`. Without the root file the defaults
+apply, and having both of them is an error.
+
+`groma init --directory doc/architecture` creates the architecture there and
+writes the root file. Initializing with `groma` or `.groma` writes no root file.
+Every later command reads the root file and uses the same directory. A project
+keeps its directory: initializing it with a different `--directory` reports the
+directory it already uses.
+
 ## Upgrading from scanners.json
 
 When `config.json` is absent, Groma reads `scanners.json` and converts the

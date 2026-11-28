@@ -211,7 +211,8 @@ ID. `groma view <id>` resolves exactly one element.
 
 ## The tree
 
-The architecture is one tree under `groma/` (or `.groma/`): `actors/` holds the
+The architecture is one tree under the selected Groma directory (default
+`groma/` or `.groma/`): `actors/` holds the
 people who use the software, `externals/` the systems outside its boundary,
 `systems/` the software itself with its containers and components, and
 `drafts/` one record per draft. It may be empty. groma.md writes it from scans,

@@ -240,8 +240,8 @@ const script = `
 
 function directoryField(directory: GromaDirectory | undefined): string {
   if (directory !== undefined) {
-    return `<fieldset><legend>Architecture folder</legend><div class="stored">${directory}/</div>`
-      + `<input type="hidden" name="directory" value="${directory}"></fieldset>`
+    return `<fieldset><legend>Architecture folder</legend><div class="stored">${escaped(directory)}/</div>`
+      + `<input type="hidden" name="directory" value="${escaped(directory)}"></fieldset>`
   }
   return '<fieldset><legend>Architecture folder</legend><div class="directories">'
     + '<label class="directory"><input type="radio" name="directory" value="groma" checked>groma/</label>'

@@ -40,6 +40,7 @@ function endpoint(
   filename: string,
   byDocument: ReadonlyMap<string, ArchitectureElement>,
   invalid: Invalid,
+  gromaRoot: string | undefined,
 ): { value: string; namedElement?: ArchitectureElement } {
   const links = collectNodes(cell, 'a')
   if (links.length !== 1) invalid('INVALID_RELATIONSHIP', filename, 'each endpoint must contain exactly one Markdown link')
@@ -48,7 +49,7 @@ function endpoint(
   if (concept) return { value: concept.id, namedElement: concept }
   // A link into the architecture folder names a concept. Any other link names a source file, which may have no owner
   // until the next scan, for example after a detach.
-  const architectureRoot = filename.split('/')[0]
+  const architectureRoot = gromaRoot ?? filename.split('/')[0]
   if (resolved === null || resolved.startsWith(`${architectureRoot}/`)) {
     invalid('UNKNOWN_RELATIONSHIP_TARGET', filename, `endpoint "${resolved}" names no architecture concept`)
   }
@@ -62,11 +63,12 @@ function readRow(
   authored: boolean,
   byDocument: ReadonlyMap<string, ArchitectureElement>,
   invalid: Invalid,
+  gromaRoot: string | undefined,
 ): RelationshipConnection {
   const cells = (row.slice(2) as MarkdownNode[]).filter((node): node is MarkdownElement => Array.isArray(node) && node[0] === 'td')
   if (cells.length !== 4) invalid('INVALID_RELATIONSHIP', filename, 'relationship row must contain four cells')
-  const source = endpoint(cells[0], filename, byDocument, invalid)
-  const target = endpoint(cells[1], filename, byDocument, invalid)
+  const source = endpoint(cells[0], filename, byDocument, invalid, gromaRoot)
+  const target = endpoint(cells[1], filename, byDocument, invalid, gromaRoot)
   if (!allowsNamedElements(source.namedElement, target.namedElement)) {
     invalid('INVALID_RELATIONSHIP', filename, `${source.value} to ${target.value}: code relationships require source-file endpoints`)
   }
@@ -107,13 +109,14 @@ export function storedRelationships(
   documents: readonly ArchitectureDocument[],
   elements: readonly ArchitectureElement[],
   invalid: Invalid,
+  gromaRoot?: string,
 ): StoredRelationship[] {
   const byDocument = new Map(elements.map(element => [element.sourceFilename, element]))
   const result: StoredRelationship[] = []
   const pairs = new Set<string>()
   for (const document of documents) {
     for (const { row, status, authored } of rows(document, invalid)) {
-      const connection = readRow(row, document.sourceFilename, status, authored, byDocument, invalid)
+      const connection = readRow(row, document.sourceFilename, status, authored, byDocument, invalid, gromaRoot)
       const pair = `${connection.authored}\0${connection.source}\0${connection.target}`
       if (pairs.has(pair)) invalid('INVALID_RELATIONSHIP', document.sourceFilename, `each ordered endpoint pair has one ${connection.authored ? 'authored' : 'derived'} row`)
       pairs.add(pair)
@@ -132,6 +135,7 @@ export function storedConnections(
   documents: readonly ArchitectureDocument[],
   elements: readonly ArchitectureElement[],
   invalid: Invalid,
+  gromaRoot?: string,
 ): RelationshipConnection[] {
-  return storedRelationships(documents, elements, invalid).map(({ document: _document, ...connection }) => connection)
+  return storedRelationships(documents, elements, invalid, gromaRoot).map(({ document: _document, ...connection }) => connection)
 }

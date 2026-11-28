@@ -151,7 +151,7 @@ function elementDetails(element: AnnotatedElement): string[] {
 
 function draftOutcomes(records: ArchitectureRecords): DraftOutcome[] {
   return records.drafts
-    .map(document => draftRecordOf(document))
+    .map(document => draftRecordOf(document, records.gromaRoot))
     .map(record => ({ id: record.id, outcome: record.outcome }))
     .sort(byId)
 }

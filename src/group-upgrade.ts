@@ -63,7 +63,7 @@ export async function upgradeGroupFields(
     const markdown = sources.get(document.sourceFilename)
     return markdown === undefined ? document : { ...await parsedDocument(document.sourceFilename, markdown), markdown }
   }))
-  const context = groupContext(repositoryRoot, { ...records, documents }, buildArchitectureModel(documents))
+  const context = groupContext(repositoryRoot, { ...records, documents }, buildArchitectureModel(documents, records.gromaRoot))
   // Persist the group records before removing the old fields, so a later load can resume a stopped conversion.
   const groups = await convertGroups(context, namedGroups(named, context), persist)
   if (persist) {
