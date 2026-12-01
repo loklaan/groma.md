@@ -5,7 +5,12 @@ import path from 'node:path'
 
 import { loadArchitecture } from '../architecture-reader.ts'
 import { annotateArchitecture } from '../core.ts'
-import { GromaFileSystem } from '../groma-filesystem.ts'
+import {
+  GromaFileSystem,
+  ROOT_CONFIG_FILENAME,
+  gromaDirectories,
+  parseGromaDirectorySelection,
+} from '../groma-filesystem.ts'
 import { loadProjectProfile } from '../project-profile.ts'
 
 /** Metadata for one exact Git commit. */
@@ -231,12 +236,19 @@ async function writeSnapshotFiles(repositoryRoot: string, files: SnapshotFile[],
   // The listing gave every size, so the length of each answer is known before it arrives.
   const answerLengths = files.map(file => header(file).length + file.size + 1)
   // Not `runGit`: it gives Git no input and decodes its output as text, and file content here is raw bytes.
-  const child = Bun.spawn(['git', 'cat-file', '--batch'], {
-    cwd: repositoryRoot,
-    stdin: Buffer.from(files.map(file => `${file.objectId}\n`).join('')),
-    stdout: 'pipe',
-    stderr: 'pipe',
+  const child = spawn('git', ['cat-file', '--batch'], { cwd: repositoryRoot })
+  let stderr = ''
+  let spawnError: Error | undefined
+  child.stderr.setEncoding('utf8')
+  child.stderr.on('data', chunk => {
+    stderr += chunk
   })
+  child.on('error', error => {
+    spawnError = error
+  })
+  // A failed Git may close its input before the object ids are written; the exit check below reports the failure.
+  child.stdin.on('error', () => {})
+  child.stdin.end(files.map(file => `${file.objectId}\n`).join(''))
   try {
     let written = 0
     for await (const answer of splitByLength(child.stdout, answerLengths)) {
@@ -250,7 +262,7 @@ async function writeSnapshotFiles(repositoryRoot: string, files: SnapshotFile[],
       written += 1
     }
     if (written < files.length) {
-      throw new Error((await new Response(child.stderr).text()).trim() || 'git cat-file ended early')
+      throw new Error(stderr.trim() || spawnError?.message || 'git cat-file ended early')
     }
   } finally {
     // Git has already finished unless writing stopped early.
@@ -287,16 +299,27 @@ export function withGitRevision<T>(
   return withGitTree(repositoryRoot, revisionId, [], load)
 }
 
-/** Loads only a commit's Groma Markdown tree for current-contract validation. */
-export function withGitGromaRevision<T>(
+/** The directory a revision's own root config selects, when it has one. */
+function revisionGromaDirectory(source: string | undefined): string | undefined {
+  if (source === undefined) return undefined
+  try {
+    return parseGromaDirectorySelection(source)
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Loads only the files a revision's architecture resolution needs: its root config, the two defaults, and
+ * the configured directory. The snapshot stays proportional to the architecture, not the repository.
+ */
+export async function withGitGromaRevision<T>(
   repositoryRoot: string,
   revisionId: string,
   load: (snapshotRoot: string) => Promise<T>,
 ): Promise<T> {
-  return withGitTree(
-    repositoryRoot,
-    revisionId,
-    [GromaFileSystem.open(repositoryRoot).directory],
-    load,
-  )
+  const config = await readGitText(repositoryRoot, revisionId, ROOT_CONFIG_FILENAME)
+  const selected = revisionGromaDirectory(config)
+  const paths = [ROOT_CONFIG_FILENAME, ...gromaDirectories, ...(selected === undefined ? [] : [selected])]
+  return withGitTree(repositoryRoot, revisionId, paths, load)
 }
