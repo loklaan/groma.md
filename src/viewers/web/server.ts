@@ -153,10 +153,16 @@ export async function startWebViewer(
     try {
       const input = await request.formData()
       projectName = String(input.get('projectName') ?? '')
+      const directory = String(input.get('directory') ?? '')
+      const customDirectory = String(input.get('customDirectory') ?? '').trim()
+      if (directory === 'custom' && customDirectory === '') {
+        failed(new Error('Enter a custom architecture folder, such as doc/architecture.'))
+        return setupResponse(400)
+      }
       progress.report({ phase: 'creating-project' })
       await initializeRepository(repositoryRoot, {
         projectName,
-        directory: String(input.get('directory') ?? ''),
+        directory: customDirectory !== '' ? customDirectory : directory,
       }, options.initDependencies)
       progress.report({ phase: 'finding-scanners' })
       await readProposal()

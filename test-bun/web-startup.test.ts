@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { EMPTY_WORK_SNAPSHOT, type WorkSource } from '@groma/work-source'
@@ -266,6 +266,56 @@ test.concurrent('setup reports its real work, waits for initialization before pl
     release.resolve()
     await initialize
     await progress?.close()
+    await viewer?.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test.concurrent('setup offers a custom architecture folder and recreates a configured but missing one', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'groma-custom-setup-'))
+  let viewer: Awaited<ReturnType<typeof startWebViewer>> | undefined
+  const dependencies = { gitInitialized: async () => true, backlogAvailable: () => false }
+  try {
+    await cp(path.resolve(import.meta.dir, '../test/fixtures/empty-project'), root, { recursive: true })
+    await rm(path.join(root, 'groma'), { recursive: true })
+    expect(await Bun.spawn(['git', 'init', '--quiet', root]).exited).toBe(0)
+    viewer = await startWebViewer(root, { port: 0, workSource: emptyWorkSource(), initDependencies: dependencies })
+    const page = await (await fetch(viewer.url)).text()
+    expect(page).toContain('name="customDirectory"')
+    expect(page).toContain('value="custom"')
+    expect(page).toContain('placeholder="doc/architecture"')
+
+    const empty = await fetch(`${viewer.url}/initialize`, {
+      method: 'POST', redirect: 'manual',
+      body: new URLSearchParams({ projectName: 'Example', directory: 'custom', customDirectory: '  ' }),
+    })
+    expect(empty.status).toBe(400)
+    expect(await empty.text()).toContain('custom architecture folder')
+
+    const created = await fetch(`${viewer.url}/initialize`, {
+      method: 'POST', redirect: 'manual',
+      body: new URLSearchParams({ projectName: 'Example', directory: 'custom', customDirectory: 'doc/architecture' }),
+    })
+    expect(created.status).toBe(303)
+    expect(JSON.parse(await readFile(path.join(root, 'groma.config.json'), 'utf8')))
+      .toEqual({ groma_directory: 'doc/architecture' })
+    expect(await readFile(path.join(root, 'doc/architecture/project.md'), 'utf8')).toContain('Example')
+    await viewer.close()
+    viewer = undefined
+
+    // The config still names the directory after it disappears, so setup shows it and recreates it in place.
+    await rm(path.join(root, 'doc', 'architecture'), { recursive: true })
+    viewer = await startWebViewer(root, { port: 0, workSource: emptyWorkSource(), initDependencies: dependencies })
+    const missing = await (await fetch(viewer.url)).text()
+    expect(missing).toContain('doc/architecture/')
+    expect(missing).toContain('name="directory" value="doc/architecture"')
+    const recreated = await fetch(`${viewer.url}/initialize`, {
+      method: 'POST', redirect: 'manual',
+      body: new URLSearchParams({ projectName: 'Example', directory: 'doc/architecture' }),
+    })
+    expect(recreated.status).toBe(303)
+    expect(await readFile(path.join(root, 'doc/architecture/index.md'), 'utf8')).toContain('okf_version')
+  } finally {
     await viewer?.close()
     await rm(root, { recursive: true, force: true })
   }
