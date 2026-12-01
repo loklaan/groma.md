@@ -1,3 +1,8 @@
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+
+import { parseFrontmatter } from 'comark'
+
 import { initializeAgentInstructions } from './agent-instructions.ts'
 import { recordDefaultWebHost } from './config.ts'
 import {
@@ -5,6 +10,7 @@ import {
   readGromaDirectorySelection,
   writeGromaDirectorySelection,
 } from './groma-filesystem.ts'
+import { requireBundleIndex } from './okf-profile.ts'
 import {
   type ProjectProfile,
   parseProjectProfile,
@@ -31,9 +37,62 @@ export interface GromaInitResult {
 /** A storage folder alone is not a project; both initialization records must exist. */
 export function gromaInitialization(repositoryRoot: string): { directory?: string; initialized: boolean } {
   const filesystem = GromaFileSystem.find(repositoryRoot)
+  if (filesystem === undefined) {
+    // A configured directory that is missing still tells setup where the project expects its architecture.
+    const configured = readGromaDirectorySelection(repositoryRoot)
+    return {
+      ...(configured === undefined ? {} : { directory: configured }),
+      initialized: false,
+    }
+  }
   return {
-    directory: filesystem?.directory,
-    initialized: filesystem?.exists('index.md') === true && filesystem.exists('project.md'),
+    directory: filesystem.directory,
+    initialized: filesystem.exists('index.md') === true && filesystem.exists('project.md'),
+  }
+}
+
+/** The reason the existing index.md and project.md are not a Groma bundle, or undefined when they are. */
+async function bundleProblem(filesystem: GromaFileSystem): Promise<string | undefined> {
+  try {
+    const index = parseFrontmatter(await readFile(filesystem.absolute('index.md'), 'utf8'))
+    requireBundleIndex(index.data, filesystem.sourceFilename('index.md'))
+    await parseProjectProfile(
+      await readFile(filesystem.absolute('project.md'), 'utf8'),
+      filesystem.sourceFilename('project.md'),
+    )
+    return undefined
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error)
+  }
+}
+
+/**
+ * Refuse only the files `init` would overwrite: an existing index.md or project.md that is not a valid Groma
+ * bundle. Other files are left alone, so an existing docs directory can still be initialized.
+ */
+export async function assertGromaOwnedDirectory(filesystem: GromaFileSystem): Promise<void> {
+  const directory = filesystem.absolute()
+  const indexFilename = path.join(directory, 'index.md')
+  const projectFilename = path.join(directory, 'project.md')
+  const hasIndex = filesystem.exists('index.md')
+  const hasProject = filesystem.exists('project.md')
+  if (!hasIndex && !hasProject) return
+  if (!hasIndex || !hasProject) {
+    const missing = hasIndex ? projectFilename : indexFilename
+    throw new Error(
+      `Groma cannot initialize ${directory}: ${missing} is missing, `
+        + `so ${indexFilename} and ${projectFilename} are not a Groma bundle. `
+        + 'Move them elsewhere or choose an empty directory first.',
+    )
+  }
+
+  const problem = await bundleProblem(filesystem)
+  if (problem !== undefined) {
+    throw new Error(
+      `Groma cannot initialize ${directory}: ${indexFilename} and ${projectFilename} `
+        + `are not a valid Groma bundle (${problem}). `
+        + 'Move them elsewhere or choose an empty directory first.',
+    )
   }
 }
 
@@ -96,6 +155,7 @@ export async function initializeGroma(
     repositoryRoot,
     existing === undefined ? requestedDirectory : input.directory,
   )
+  await assertGromaOwnedDirectory(filesystem)
   writeGromaDirectorySelection(repositoryRoot, filesystem.directory)
 
   const status = await filesystem.withAccess(async () => {

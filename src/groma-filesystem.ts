@@ -2,8 +2,8 @@ import { subscribe } from '@parcel/watcher'
 import type { AsyncSubscription } from '@parcel/watcher'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import type { Dirent } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import type { Dirent, Stats } from 'node:fs'
 import {
   mkdir,
   open,
@@ -217,7 +217,7 @@ export function writeGromaDirectorySelection(root: string, directory: string): v
 /** A default directory that already exists on disk; both at once are ambiguous. */
 function existingDefaultDirectory(root: string): GromaDirectory | undefined {
   const found = gromaDirectories.filter(directory => {
-    return existsSync(path.join(root, directory))
+    return existingRealDirectory(root, directory) !== undefined
   })
   if (found.length > 1) {
     throw new Error('Both groma/ and .groma/ exist; keep one Groma directory')
@@ -225,12 +225,50 @@ function existingDefaultDirectory(root: string): GromaDirectory | undefined {
   return found[0]
 }
 
+/**
+ * The real path of a Groma directory that exists, or undefined when it is missing.
+ * A file or a directory whose real path is the repository root or outside it is rejected.
+ */
+function existingRealDirectory(repositoryRoot: string, directory: string): string | undefined {
+  const absolute = path.join(repositoryRoot, ...directory.split('/'))
+  let info: Stats
+  try {
+    info = statSync(absolute)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ENOENT') return undefined
+    if (code === 'ENOTDIR') throw new Error(`Groma directory ${directory}/ is not a directory`)
+    throw error
+  }
+  if (!info.isDirectory()) {
+    throw new Error(`Groma directory ${directory}/ is not a directory`)
+  }
+  const real = realpathSync(absolute)
+  const relative = path.relative(realpathSync(repositoryRoot), real)
+  if (relative === '' || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    throw new Error(`Groma directory ${directory}/ must be inside the repository`)
+  }
+  return real
+}
+
 function selectedDirectory(repositoryRoot: string): GromaDirectory | undefined {
   const configured = readGromaDirectorySelection(repositoryRoot)
   if (configured !== undefined) {
-    return existsSync(path.join(repositoryRoot, ...configured.split('/'))) ? configured : undefined
+    return existingRealDirectory(repositoryRoot, configured) !== undefined ? configured : undefined
   }
   return existingDefaultDirectory(repositoryRoot)
+}
+
+/** Repositories whose stale-default warning has already been printed; one per resolved root. */
+const warnedStaleDirectories = new Set<string>()
+
+function warnStaleDefaultDirectories(root: string, selected: string): void {
+  if (isDefaultDirectory(selected)) return
+  const stale = gromaDirectories.filter(directory => existsSync(path.join(root, directory)))
+  if (stale.length === 0 || warnedStaleDirectories.has(root)) return
+  warnedStaleDirectories.add(root)
+  const staleNames = stale.map(directory => `${directory}/`).join(' and ')
+  console.warn(`Groma uses ${selected}/, but the stale ${staleNames} still exists. Remove the stale directory.`)
 }
 
 export class GromaFileSystem {
@@ -246,6 +284,7 @@ export class GromaFileSystem {
     const root = path.resolve(repositoryRoot)
     const directory = selectedDirectory(root)
     if (directory === undefined) return undefined
+    warnStaleDefaultDirectories(root, directory)
     return new GromaFileSystem(root, directory)
   }
 
@@ -270,11 +309,13 @@ export class GromaFileSystem {
       if (requested !== undefined && requested !== existing) {
         throw new Error(`Groma already uses ${existing}/`)
       }
+      existingRealDirectory(root, existing)
       return new GromaFileSystem(root, existing)
     }
     if (requested === undefined) {
       throw new Error('Groma directory must be groma, .groma, or a project-relative path')
     }
+    existingRealDirectory(root, requested)
     return new GromaFileSystem(root, requested)
   }
 

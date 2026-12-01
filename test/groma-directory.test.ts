@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { cp, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -206,3 +206,219 @@ test('loads, annotates and resolves a fixture stored in a nested custom director
     assert.deepEqual(model.flows.map(flow => flow.id), original.flows.map(flow => flow.id))
   })
 })
+
+const bundleIndex = '---\nokf_version: "0.2"\n---\n\n# Contents\n\n- [project.md](<project.md>)\n'
+const bundleProject = '---\ntype: Groma Project\ntitle: Shop\ngroma:\n  profile: architecture\n---\n\nArchitecture for Shop.\n'
+
+test('init refuses an existing index.md that is not a bundle and writes nothing', { concurrency: true }, async () => {
+  await withRoot(async root => {
+    await writeTree(root, {
+      'doc/architecture/index.md': bundleIndex,
+      'doc/architecture/notes.md': 'private notes',
+    })
+
+    await assert.rejects(
+      initializeGroma(root, { projectName: 'Shop', directory: 'doc/architecture' }),
+      /project\.md is missing/,
+    )
+    assert.equal(await readRelative(root, 'doc/architecture/index.md'), bundleIndex)
+    assert.equal(await readRelative(root, 'doc/architecture/notes.md'), 'private notes')
+    assert.equal(existsSync(path.join(root, ROOT_CONFIG_FILENAME)), false)
+    assert.equal(existsSync(path.join(root, 'doc', 'architecture', 'project.md')), false)
+  })
+})
+
+test('init leaves unrelated files alone when there is no existing bundle', { concurrency: true }, async () => {
+  await withRoot(async root => {
+    await writeTree(root, { 'doc/architecture/notes.md': 'private notes' })
+
+    await initializeGroma(root, { projectName: 'Shop', directory: 'doc/architecture' })
+
+    assert.equal(await readRelative(root, 'doc/architecture/notes.md'), 'private notes')
+    assert.equal(existsSync(path.join(root, 'doc', 'architecture', 'project.md')), true)
+    assert.equal(existsSync(path.join(root, ROOT_CONFIG_FILENAME)), true)
+  })
+})
+
+test('init re-initializes a valid bundle and preserves unrelated files', { concurrency: true }, async () => {
+  await withRoot(async root => {
+    await writeTree(root, {
+      'doc/architecture/index.md': bundleIndex,
+      'doc/architecture/project.md': bundleProject,
+      'doc/architecture/.DS_Store': 'os file',
+      'doc/architecture/scanners.json': '{"scanners":[]}',
+    })
+
+    await initializeGroma(root, { projectName: 'Shop', directory: 'doc/architecture' })
+
+    assert.equal(await readRelative(root, 'doc/architecture/.DS_Store'), 'os file')
+    assert.equal(await readRelative(root, 'doc/architecture/scanners.json'), '{"scanners":[]}')
+    assert.equal(existsSync(path.join(root, ROOT_CONFIG_FILENAME)), true)
+  })
+})
+
+test('init refuses a lone index.md that is not part of a bundle', { concurrency: true }, async () => {
+  await withRoot(async root => {
+    await writeTree(root, { 'doc/architecture/index.md': bundleIndex })
+    await assert.rejects(
+      initializeGroma(root, { projectName: 'Shop', directory: 'doc/architecture' }),
+      /project\.md is missing/,
+    )
+    assert.equal(existsSync(path.join(root, ROOT_CONFIG_FILENAME)), false)
+  })
+})
+
+test('init refuses an invalid existing bundle', { concurrency: true }, async () => {
+  await withRoot(async root => {
+    await writeTree(root, {
+      'doc/architecture/index.md': 'not frontmatter',
+      'doc/architecture/project.md': bundleProject,
+    })
+    await assert.rejects(
+      initializeGroma(root, { projectName: 'Shop', directory: 'doc/architecture' }),
+      /not a valid Groma bundle/,
+    )
+    assert.equal(existsSync(path.join(root, ROOT_CONFIG_FILENAME)), false)
+  })
+})
+
+test('init allows a valid existing bundle and leaves index.md intact', { concurrency: true }, async () => {
+  await withRoot(async root => {
+    await writeTree(root, {
+      'doc/architecture/index.md': bundleIndex,
+      'doc/architecture/project.md': bundleProject,
+    })
+    const result = await initializeGroma(root, { projectName: 'Shop', directory: 'doc/architecture' })
+    assert.equal(result.status, 'unchanged')
+    assert.equal(await readRelative(root, 'doc/architecture/index.md'), bundleIndex)
+  })
+})
+
+test('init accepts the names Groma writes into its own directory', { concurrency: true }, async () => {
+  await withRoot(async root => {
+    await writeTree(root, {
+      'doc/architecture/config.json': '{"scanners":[]}\n',
+      'doc/architecture/groma.theme.json': '{}\n',
+      'doc/architecture/actors/reader.md': '---\ntype: C4 Actor\ntitle: Reader\n---\n\nReads.\n',
+      'doc/architecture/.groma-state/.gitignore': '*\n',
+    })
+    const result = await initializeGroma(root, { projectName: 'Shop', directory: 'doc/architecture' })
+    assert.equal(result.status, 'initialized')
+  })
+})
+
+test('rejects a configured path that is a file', { concurrency: true }, async () => {
+  await withRoot(async root => {
+    await writeTree(root, {
+      [ROOT_CONFIG_FILENAME]: rootConfig({ groma_directory: 'architecture' }),
+      'architecture': 'not a directory',
+    })
+    assert.throws(() => GromaFileSystem.find(root), /architecture\/ is not a directory/)
+    assert.throws(() => GromaFileSystem.initialize(root), /architecture\/ is not a directory/)
+    assert.throws(() => GromaFileSystem.initialize(root, 'architecture'), /architecture\/ is not a directory/)
+  })
+})
+
+test('rejects a configured directory that is a symlink outside the repository', async t => {
+  const outside = await mkdtemp(path.join(tmpdir(), 'groma-outside-'))
+  try {
+    await withRoot(async root => {
+      await mkdir(path.join(outside, 'architecture'))
+      await writeTree(root, {
+        [ROOT_CONFIG_FILENAME]: rootConfig({ groma_directory: 'architecture' }),
+      })
+      try {
+        await symlink(path.join(outside, 'architecture'), path.join(root, 'architecture'), 'dir')
+      } catch (error) {
+        if (process.platform === 'win32') {
+          t.skip('symlinks require privileges on Windows')
+          return
+        }
+        throw error
+      }
+      assert.throws(() => GromaFileSystem.find(root), /architecture\/ must be inside the repository/)
+      assert.throws(() => GromaFileSystem.initialize(root), /architecture\/ must be inside the repository/)
+    })
+  } finally {
+    await rm(outside, { recursive: true, force: true })
+  }
+})
+
+test('allows a configured directory that is a symlink inside the repository', async t => {
+  await withRoot(async root => {
+    await writeTree(root, { 'real/architecture/project.md': 'project' })
+    try {
+      await symlink(path.join(root, 'real'), path.join(root, 'selected'), 'dir')
+    } catch (error) {
+      if (process.platform === 'win32') {
+        t.skip('symlinks require privileges on Windows')
+        return
+      }
+      throw error
+    }
+    await writeTree(root, {
+      [ROOT_CONFIG_FILENAME]: rootConfig({ groma_directory: 'selected/architecture' }),
+    })
+    const filesystem = GromaFileSystem.open(root)
+    assert.equal(filesystem.directory, 'selected/architecture')
+    assert.equal(filesystem.exists('project.md'), true)
+  })
+})
+
+test('a missing configured directory is not found but can be initialized', { concurrency: true }, async () => {
+  await withRoot(async root => {
+    await writeTree(root, {
+      [ROOT_CONFIG_FILENAME]: rootConfig({ groma_directory: 'doc/architecture' }),
+    })
+    assert.equal(GromaFileSystem.find(root), undefined)
+
+    const result = await initializeGroma(root, { projectName: 'Shop' })
+    assert.equal(result.directory, 'doc/architecture')
+    assert.equal(result.status, 'initialized')
+    assert.equal(existsSync(path.join(root, 'doc', 'architecture', 'index.md')), true)
+    assert.equal(existsSync(path.join(root, 'doc', 'architecture', 'project.md')), true)
+  })
+})
+
+test('warns once when a configured custom directory leaves a stale default', async () => {
+  await withRoot(async root => {
+    await writeTree(root, {
+      [ROOT_CONFIG_FILENAME]: rootConfig({ groma_directory: 'doc/architecture' }),
+      'doc/architecture/index.md': bundleIndex,
+      'groma/index.md': bundleIndex,
+    })
+    const messages: string[] = []
+    const original = console.warn
+    console.warn = (...args: unknown[]) => { messages.push(args.join(' ')) }
+    try {
+      GromaFileSystem.find(root)
+      GromaFileSystem.find(root)
+    } finally {
+      console.warn = original
+    }
+    assert.equal(messages.length, 1)
+    assert.match(messages[0]!, /doc\/architecture\//)
+    assert.match(messages[0]!, /groma\//)
+  })
+})
+
+test('does not warn when the config selects a default directory', async () => {
+  await withRoot(async root => {
+    await writeTree(root, {
+      [ROOT_CONFIG_FILENAME]: rootConfig({ groma_directory: 'groma' }),
+      'groma/index.md': bundleIndex,
+      '.groma/index.md': bundleIndex,
+    })
+    const messages: string[] = []
+    const original = console.warn
+    console.warn = (...args: unknown[]) => { messages.push(args.join(' ')) }
+    try {
+      assert.equal(GromaFileSystem.open(root).directory, 'groma')
+      assert.equal(GromaFileSystem.open(root).directory, 'groma')
+    } finally {
+      console.warn = original
+    }
+    assert.deepEqual(messages, [])
+  })
+})
+
