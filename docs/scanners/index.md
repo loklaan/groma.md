@@ -133,8 +133,8 @@ on retained entries. See the [plugin contract](creating-a-plugin.md#scanner-sett
 
 ## Selecting source files
 
-`config.json` inside the selected `groma/` or `.groma/` directory decides which
-files each scanner reads:
+`config.json` inside the selected Groma directory (default `groma/` or
+`.groma/`) decides which files each scanner reads:
 
 ```json
 {

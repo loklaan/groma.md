@@ -22,6 +22,8 @@ groma:
     - scanner: typescript
       file: src/cli-lifecycle.ts
       symbol: stopOnSignal
+    - scanner: typescript
+      file: src/project-root.ts
 description: Reads CLI commands and starts the requested Groma action
 ---
 

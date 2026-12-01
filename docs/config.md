@@ -40,6 +40,12 @@ Every later command reads the root file and uses the same directory. A project
 keeps its directory: initializing it with a different `--directory` reports the
 directory it already uses.
 
+A configured directory is authoritative. If it is missing, commands report the
+project as uninitialized instead of falling back to `groma/` or `.groma/`, and
+`groma web` offers to recreate it. Commands find the project by walking up to
+the nearest `groma.config.json` or Groma directory, so they work from
+subdirectories.
+
 ## Upgrading from scanners.json
 
 When `config.json` is absent, Groma reads `scanners.json` and converts the

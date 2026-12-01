@@ -6,8 +6,8 @@ source before curating. A scan supplies evidence and initial placement; it
 does not settle the architecture.
 
 groma.md stores this repository's architecture as Markdown in the selected
-`groma/` or `.groma/` directory, written `<groma-root>` in these guides. Change
-that architecture only through the `groma` CLI.
+Groma directory (default `groma/` or `.groma/`), written `<groma-root>` in these
+guides. Change that architecture only through the `groma` CLI.
 
 ## C4 meaning
 

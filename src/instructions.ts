@@ -9,7 +9,7 @@ Groma is this repository's architecture in Git: Markdown that people and agents 
 ## How it works
 
 \`\`\`text
-source code ──scan──▶ groma|.groma/*.md ──view──▶ maps
+source code ──scan──▶ <groma-root>/*.md ──view──▶ maps
                                  ▲
                     add · draft · edit · remove
 \`\`\`

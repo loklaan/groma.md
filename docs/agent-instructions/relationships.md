@@ -82,7 +82,8 @@ To, and Action columns and links each endpoint to its C4 Markdown document.
 Type any text for an endpoint link: groma.md stores the element's title as the
 text and its ID as the link title, and keeps both current.
 Links resolve relative to that flow document, not the shell's working
-directory, and work the same under `groma/` and `.groma/`. Table order is
+directory, and work the same under any selected Groma directory, including the
+default `groma/` and `.groma/`. Table order is
 execution order, and each row must match an existing directed relationship.
 
 The browser groups a flow under the actor that starts its first step, so this

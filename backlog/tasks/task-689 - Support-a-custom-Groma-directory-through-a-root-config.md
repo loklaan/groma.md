@@ -4,7 +4,7 @@ title: Support a custom Groma directory through a root config
 status: Done
 assignee: []
 created_date: '2026-11-28T03:15:28Z'
-updated_date: '2026-11-28T20:12:34Z'
+updated_date: '2026-12-01T05:27:19Z'
 labels: []
 dependencies: []
 references:
@@ -12,10 +12,16 @@ references:
   - https://github.com/MrLesk/Backlog.md/pull/563
 modified_files:
   - README.md
+  - docs/agent-instructions/index.md
+  - docs/agent-instructions/relationships.md
   - docs/component-markdown.md
   - docs/config.md
   - docs/index.md
   - docs/product-model.md
+  - docs/scanners/index.md
+  - features/custom-architecture-directory.feature
+  - groma/systems/groma-md/containers/cli/components/src-cli.md
+  - groma/systems/groma-md/containers/export/components/island.md
   - src/accept.ts
   - src/add.ts
   - src/architecture-model.ts
@@ -31,6 +37,7 @@ modified_files:
   - src/groma-filesystem.ts
   - src/group-model.ts
   - src/group-upgrade.ts
+  - src/history/revisions.ts
   - src/init-command-ui.ts
   - src/init-command.ts
   - src/initialize.ts
@@ -38,22 +45,30 @@ modified_files:
   - src/lint-command.ts
   - src/markdown-emitter.ts
   - src/plain-world.ts
+  - src/plugins/cli.ts
+  - src/project-root.ts
   - src/relation.ts
   - src/relationship-inference.ts
   - src/relationship-markdown.ts
   - src/relationship-storage.ts
   - src/remove.ts
   - src/scan-reconciler.ts
+  - src/scanner/cli.ts
   - src/scanner/modules/discovery.ts
+  - src/scanner/modules/selection.ts
+  - src/scanner/registry.ts
   - src/scanner/source-watch.ts
   - src/types.ts
+  - src/viewers/source/structure.ts
+  - src/viewers/web/server.ts
   - src/viewers/web/startup/page.ts
+  - src/write-commands.ts
+  - test-bun/scanner-session.test.ts
+  - test-bun/web-startup.test.ts
   - test/core.test.ts
-  - >-
-    "backlog/tasks/task-689 -
-    Support-a-custom-Groma-directory-through-a-root-config.md"
-  - features/custom-architecture-directory.feature
   - test/groma-directory.test.ts
+  - test/history-revisions.test.ts
+  - test/project-root.test.ts
 priority: high
 type: feature
 ordinal: 724000
@@ -67,11 +82,18 @@ Groma only discovers groma/ or .groma/. Mirror Backlog.md's project-local custom
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [x] #1 A root groma.config.json with groma_directory (or gromaDirectory) selects a project-relative architecture directory; groma/ and .groma/ remain the fallback.
-- [x] #2 groma init --directory accepts groma, .groma, or a custom project-relative path and records a custom path in groma.config.json.
-- [x] #3 Absolute paths, traversal outside the repository, and conflicting existing directories fail with actionable errors.
-- [x] #4 Focused tests cover resolution, init, fallback, conflicts, and invalid paths.
-- [x] #5 Help and docs describe the custom directory flow, a Gherkin scenario exists, and bun run check passes.
+- [x] #1 A root groma.config.json with groma_directory selects a project-relative architecture directory; groma/ and .groma/ remain the defaults.
+- [x] #2 groma init --directory accepts groma, .groma, or a custom path and records a custom path in groma.config.json.
+- [x] #3 A configured directory is authoritative; a missing configured directory is uninitialized, never a default fallback.
+- [x] #4 The selected root threads through records, model, relationships, flows, groups, drafts, scans, and source evidence.
+- [x] #5 Init never overwrites an existing non-bundle index.md or project.md; unrelated files are preserved.
+- [x] #6 Commands resolve the nearest Groma or Git root, including scanner and plugin commands.
+- [x] #7 groma web selects a custom directory and recreates a configured-but-missing one.
+- [x] #8 Configured and default paths are real directories inside the repository; file and symlink escapes are rejected.
+- [x] #9 A stale groma/ or .groma/ beside a configured custom directory warns once.
+- [x] #10 Scanner includes and evidence exclude groma.config.json and the selected directory.
+- [x] #11 Export and comparison resolve each revision's own groma_directory.
+- [x] #12 Docs and Gherkin describe the flow; typecheck, Node and targeted viewer tests, and Biome pass; full check is environment-blocked.
 <!-- AC:END -->
 
 ## Definition of Done
@@ -143,25 +165,24 @@ Local patch only. No GitHub mutation, no PR creation.
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-## Approach
-- Added root `groma.config.json` with `groma_directory` (and `gromaDirectory` alias); resolution is configured directory -> `groma/` -> `.groma/`.
-- `groma init --directory` accepts a custom project-relative path and records it; the two defaults keep the old behaviour.
-- Threaded `gromaRoot` through records, the architecture model, relationship parsing, flows, groups, drafts, and scan reconciliation so nested paths work end to end.
-- Scanner watch and discovery exclude the selected directory.
-- Added docs, a Gherkin feature, and 15 focused tests.
+## Final approach
+- Six readable commits: core config and threading; init safety/recovery; root discovery; web; scanner exclusions; revision snapshots.
+- The folder allow-list for Markdown was dropped; unknown OKF concepts remain tolerated and `bundle-index` passes.
+- A configured directory is authoritative; a missing configured directory is uninitialized, never replaced by a default.
+- Init refuses only an existing non-bundle `index.md`/`project.md`; unrelated files such as `.DS_Store` and `scanners.json` are preserved.
+- Revision compatibility snapshots only the revision config and candidate directories, not the whole tree.
+- Docs and agent guides updated; `src/project-root.ts` folded into `src-cli` in the Groma self-map.
 
 ## Verification
 - `bun run typecheck`: pass.
-- `bun run test:node`: 43 pass / 0 fail.
-- `node --import=tsx --test test/groma-directory.test.ts`: 15 pass.
-- `bun test test-bun/scanner-source-watch.test.ts test-bun/bundle-index.test.ts`: 6 pass.
-- `bunx biome lint`: pass (2 pre-existing warnings/infos).
-- CLI smoke: `groma view --plain` from a repo with `support/groma` + root config: exit 0.
-- `bun run check` full viewer suite still hits 32 pre-existing scanner/npm-CA failures; reproduced on clean HEAD (npm-trust 3/3, scanner subset 15/17). Not caused by TASK-689.
+- Node tests: 65 pass, 0 fail.
+- Targeted viewer tests (`bundle-index`, `web-startup`, `scanner-session`): 18 pass.
+- `bunx biome lint`: pass.
+- Full `bun run check` still hits pre-existing scanner/npm-CA failures reproduced on clean HEAD.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Added a root groma.config.json with groma_directory, custom init, path validation, and root threading through the model/relationships/flows/groups/scan so nested directories work end to end. Focused, node, and targeted viewer tests plus typecheck, Biome, and a CLI smoke view pass. Full bun run check is blocked only by pre-existing environment-dependent scanner/npm-CA failures reproduced on clean HEAD.
+Rebuilt TASK-689 as six readable commits: authoritative root config and threading, safe init/recovery, root discovery, web custom/recovery, scanner exclusions, and cheap per-revision snapshots. The Markdown allow-list is removed, init preserves unrelated files, and the self-map/docs are updated. Typecheck, 65 Node tests, 18 targeted viewer tests, and Biome pass; full check remains environment-blocked.
 <!-- SECTION:FINAL_SUMMARY:END -->
