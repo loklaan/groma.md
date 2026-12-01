@@ -5,6 +5,7 @@ import { loadArchitecture } from './architecture-reader.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
 import { sourceIndex } from './source-index.ts'
 import { parseListWindow, printListPage, withListWindowOptions, type ListWindow } from './list-window.ts'
+import { resolveRepositoryRoot } from './project-root.ts'
 import { loadScannerRegistry } from './scanner/registry.ts'
 
 /** Inspect current scanner evidence without folding it into saved architecture. */
@@ -29,7 +30,7 @@ export function registerLintCommand(program: Command): void {
     .description('Report architecture issues (currently possible duplicate logic)'))
     .action(async options => {
       try {
-        process.exitCode = await lintArchitecture(process.cwd(), parseListWindow(options, process.argv.slice(2)))
+        process.exitCode = await lintArchitecture(resolveRepositoryRoot(), parseListWindow(options, process.argv.slice(2)))
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error))
         process.exitCode = 1

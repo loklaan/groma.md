@@ -5,6 +5,7 @@ import type { AddInput, EditArchitectureInput, RemoveInput } from './authoring.t
 import { COLOR_NAMES } from './colors.ts'
 import { ICON_KINDS } from './icons.ts'
 import type { StructuralResult } from './curate.ts'
+import { resolveRepositoryRoot } from './project-root.ts'
 import { scanRepository } from './scanner.ts'
 
 function printWriteResult(result: string | StructuralResult): void {
@@ -73,7 +74,7 @@ export function registerWriteCommands(program: Command): void {
     .addHelpText('after', '\nAgent guides: groma agent-instructions')
     .action(async (kind: string, name: string, target: string | undefined, options) => {
       try {
-        const id = await writes.draft(process.cwd(), {
+        const id = await writes.draft(resolveRepositoryRoot(), {
           kind,
           name,
           ...(kind === 'relation' ? { relation: target ?? '' } : {}),
@@ -104,7 +105,7 @@ export function registerWriteCommands(program: Command): void {
     .addHelpText('after', '\nAgent guides: groma agent-instructions')
     .action(async (thing: string, name: string, ids: string[], options) => {
       try {
-        const id = await writes.add(process.cwd(), {
+        const id = await writes.add(resolveRepositoryRoot(), {
           thing,
           name,
           ...addedIds(thing, ids),
@@ -128,7 +129,7 @@ export function registerWriteCommands(program: Command): void {
     .argument('[ids...]', 'with relation: the source and target endpoints')
     .action(async (id: string, ids: string[]) => {
       try {
-        const removed = await writes.remove(process.cwd(), addressed(id, ids))
+        const removed = await writes.remove(resolveRepositoryRoot(), addressed(id, ids))
         printWriteResult(removed)
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error))
@@ -160,7 +161,7 @@ export function registerWriteCommands(program: Command): void {
     .addHelpText('after', `\n${iconNamesHelp()}\n\nAgent guides: groma agent-instructions`)
     .action(async (id: string, ids: string[], options) => {
       try {
-        const edited = await writes.edit(process.cwd(), {
+        const edited = await writes.edit(resolveRepositoryRoot(), {
           ...editAddress(id, ids),
           title: options.title,
           overview: options.overview,
@@ -194,11 +195,11 @@ export function registerWriteCommands(program: Command): void {
     .action(async (id: string, ids: string[]) => {
       try {
         try {
-          await writes.accept(process.cwd(), addressed(id, ids))
+          await writes.accept(resolveRepositoryRoot(), addressed(id, ids))
         } catch (error) {
           if (!(error instanceof Error) || error.message !== 'no scan match') throw error
-          await scanRepository(process.cwd())
-          await writes.accept(process.cwd(), { id })
+          await scanRepository(resolveRepositoryRoot())
+          await writes.accept(resolveRepositoryRoot(), { id })
         }
         console.log('ok')
       } catch (error) {

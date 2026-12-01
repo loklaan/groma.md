@@ -19,6 +19,7 @@ import { registerLintCommand } from './lint-command.ts'
 import { registerPluginCommands } from './plugins/cli.ts'
 import { registerScannerCommands } from './scanner/cli.ts'
 import { formatScanReport, scanRepository, watchScan } from './scanner.ts'
+import { resolveRepositoryRoot } from './project-root.ts'
 import { parseTags } from './tags.ts'
 import type { TagFocus } from './tag-selection.ts'
 import { startBackgroundScannerUpdates } from './scanner/background-updates.ts'
@@ -46,7 +47,7 @@ async function startWebOnNextPort(port: number, scan: boolean) {
   const { startWebViewer } = await import('./viewers/web/server.ts')
   while (true) {
     try {
-      return await startWebViewer(process.cwd(), { port: ++port, scan, onListening: announceWeb })
+      return await startWebViewer(resolveRepositoryRoot(), { port: ++port, scan, onListening: announceWeb })
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
     }
@@ -58,7 +59,7 @@ async function openWeb(port?: number, scan = true): Promise<void> {
     const { startWebViewer } = await import('./viewers/web/server.ts')
     let viewer: { close: () => Promise<void> }
     try {
-      viewer = await startWebViewer(process.cwd(), { port, scan, onListening: announceWeb })
+      viewer = await startWebViewer(resolveRepositoryRoot(), { port, scan, onListening: announceWeb })
     } catch (error) {
       if (port === 0 || (error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
       const message = error instanceof Error ? error.message : String(error)
@@ -78,7 +79,7 @@ async function openWeb(port?: number, scan = true): Promise<void> {
 }
 
 async function openTerminalMap(): Promise<void> {
-  const root = process.cwd()
+  const root = resolveRepositoryRoot()
   const { startTerminalViewer } = await import('./view-host.ts')
   const viewer = await startTerminalViewer(root)
   await viewer.closed
@@ -86,7 +87,7 @@ async function openTerminalMap(): Promise<void> {
 
 async function continueWhenReady(interactive: boolean): Promise<boolean> {
   const door = await ensureInitialized({
-    repositoryRoot: process.cwd(), interactive, opensViewer: true,
+    repositoryRoot: resolveRepositoryRoot(), interactive, opensViewer: true,
   })
   if (door !== 'ready' && door !== 'declined') process.exitCode = 1
   return door === 'ready'
@@ -96,7 +97,7 @@ async function openTerminalView(target: string | undefined, plain: boolean, wind
   if (!await continueWhenReady(interactiveTerminal() && target === undefined && !plain)) return
   if (target) {
     const { renderPlainRecord } = await import('./plain-world.ts')
-    const result = await renderPlainRecord(process.cwd(), target, plain, window)
+    const result = await renderPlainRecord(resolveRepositoryRoot(), target, plain, window)
     if (!result.ok) {
       console.error(result.message)
       process.exitCode = 1
@@ -105,7 +106,7 @@ async function openTerminalView(target: string | undefined, plain: boolean, wind
     process.stdout.write(result.text)
   } else if (plain || !process.stdout.isTTY) {
     const { renderPlainWorld } = await import('./plain-world.ts')
-    console.log(await renderPlainWorld(process.cwd(), window))
+    console.log(await renderPlainWorld(resolveRepositoryRoot(), window))
   } else {
     await openTerminalMap()
   }
@@ -129,7 +130,7 @@ async function initializeProject(
 ): Promise<void> {
   try {
     const outcome = await runInitCommand({
-      repositoryRoot: process.cwd(),
+      repositoryRoot: resolveRepositoryRoot(),
       projectName,
       directory,
       interactive: interactiveTerminal(),
@@ -153,7 +154,7 @@ interface ExportCommandOptions {
 }
 
 async function exportWeb(directory: string, options: ExportCommandOptions): Promise<void> {
-  const root = process.cwd()
+  const root = resolveRepositoryRoot()
   const { exportWebViewer } = await import('./viewers/web/export.ts')
   const filter: TagFocus = {
     focused: parseTags(options.includeFilter ?? ''),
@@ -178,7 +179,7 @@ async function awaitingCuration(root: string): Promise<boolean> {
 }
 
 async function scanOnce(): Promise<void> {
-  const root = process.cwd()
+  const root = resolveRepositoryRoot()
   const summary = await scanRepository(root)
   console.log('ok')
   console.log(formatScanReport(root, summary))
@@ -188,7 +189,7 @@ async function scanOnce(): Promise<void> {
 
 async function runScan(watchEnabled: boolean): Promise<void> {
   if (!watchEnabled) return scanOnce()
-  const root = process.cwd()
+  const root = resolveRepositoryRoot()
   const session = await watchScan(root, {
     onFold: summary => {
       console.log('ok')
@@ -220,7 +221,7 @@ async function runInteractiveWelcome(screen: WelcomeScreen = 'launcher'): Promis
   try {
     let reopen = true
     while (reopen) {
-      const session = await startWelcome(process.cwd(), screen)
+      const session = await startWelcome(resolveRepositoryRoot(), screen)
       try {
         if (session.selection !== undefined) await runWelcomeAction(session.selection)
       } finally { await session.close() }
@@ -242,7 +243,7 @@ program
       && !program.opts().plain
     if (!interactive) {
       if (!await continueWhenReady(false)) return
-      console.log(await renderPlainWelcome(process.cwd()))
+      console.log(await renderPlainWelcome(resolveRepositoryRoot()))
       return
     }
     await runInteractiveWelcome()
@@ -356,7 +357,7 @@ program
       process.exitCode = 1
       return
     }
-    if (guide === undefined && await awaitingCuration(process.cwd())) console.log(`${firstScanAgentNote}\n`)
+    if (guide === undefined && await awaitingCuration(resolveRepositoryRoot())) console.log(`${firstScanAgentNote}\n`)
     console.log(selected)
   })
 

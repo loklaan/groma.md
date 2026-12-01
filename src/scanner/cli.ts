@@ -1,4 +1,5 @@
 import type { Command } from 'commander'
+import { resolveRepositoryRoot } from '../project-root.ts'
 import { updateNpmScanners } from './modules/inventory.ts'
 import { scanRepository } from '../scanner.ts'
 import { parseListWindow, printListPage, withListWindowOptions, type ListWindowInput } from '../list-window.ts'
@@ -16,12 +17,12 @@ export function registerScannerCommands(program: Command): void {
   // Internal job for a one-shot scan; ordinary architecture watching publishes its scan result.
   scanner.command('refresh', { hidden: true })
     .action(async () => {
-      if (await updateNpmScanners(process.cwd())) await scanRepository(process.cwd())
+      if (await updateNpmScanners(resolveRepositoryRoot())) await scanRepository(resolveRepositoryRoot())
     })
 
   scanner.command('settings').description('Open the plugins screen of this project').action(() => runPluginCommand(async () => {
-    if (process.stdin.isTTY && process.stdout.isTTY) await (await import('../viewers/tui/plugin-settings.ts')).startPluginSettings(process.cwd())
-    else console.log(JSON.stringify(await (await import('../plugins/settings.ts')).readPluginSettings(process.cwd()), null, 2))
+    if (process.stdin.isTTY && process.stdout.isTTY) await (await import('../viewers/tui/plugin-settings.ts')).startPluginSettings(resolveRepositoryRoot())
+    else console.log(JSON.stringify(await (await import('../plugins/settings.ts')).readPluginSettings(resolveRepositoryRoot()), null, 2))
   }))
 
   scanner
@@ -31,7 +32,7 @@ export function registerScannerCommands(program: Command): void {
     .action(async (options: { interactive: boolean }) => {
       await runPluginCommand(async () => {
         const interactive = options.interactive && Boolean(process.stdin.isTTY && process.stdout.isTTY)
-        const completed = await setupScanners(process.cwd(), interactive, createClackInitUi(), console.log)
+        const completed = await setupScanners(resolveRepositoryRoot(), interactive, createClackInitUi(), console.log)
         if (!completed) process.exitCode = 1
       })
     })
@@ -41,7 +42,7 @@ export function registerScannerCommands(program: Command): void {
     .description('Check enabled scanner packages and project tooling without installing')
     .action(async () => {
       await runPluginCommand(async () => {
-        const readiness = await checkScannerReadiness(process.cwd())
+        const readiness = await checkScannerReadiness(resolveRepositoryRoot())
         console.log(formatReadiness(readiness))
         requireScannerReadiness(readiness)
       })
@@ -54,7 +55,7 @@ export function registerScannerCommands(program: Command): void {
     .action(async (options: ListWindowInput & { json?: boolean }) => {
       await runPluginCommand(async () => {
         const window = parseListWindow(options, process.argv.slice(2))
-        const result = await discoverScanners(process.cwd())
+        const result = await discoverScanners(resolveRepositoryRoot())
         if (options.json) {
           console.log(JSON.stringify(result, null, 2))
           return

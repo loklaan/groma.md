@@ -1,5 +1,6 @@
 import type { Command } from 'commander'
 import { GromaFileSystem } from '../groma-filesystem.ts'
+import { resolveRepositoryRoot } from '../project-root.ts'
 import { parseListWindow, printListPage, withListWindowOptions } from '../list-window.ts'
 import { cloneTheme, enabledThemes } from '../themes/management.ts'
 import { addPlugin, pluginPresence, removePlugin, restoreFailure, restoreMissingPlugins, themeSelection, updatePlugin, type PluginSelection } from './management.ts'
@@ -34,7 +35,7 @@ export function registerPluginCommands(program: Command): void {
     .argument('<plugin>', 'bundled plugin id (backlog, or a theme: light, dark, blueprint), ./theme.json, package name, package@version, git+https://repository#tag-or-commit, or ./path')
     .action(async (input: string) => {
       await runPluginCommand(async () => {
-        const added = await addPlugin(process.cwd(), input)
+        const added = await addPlugin(resolveRepositoryRoot(), input)
         console.log('ok')
         console.log(selectionLine(added))
       })
@@ -47,7 +48,7 @@ export function registerPluginCommands(program: Command): void {
     .argument('<id>', 'id of the new theme, such as midnight')
     .action(async (theme: string, id: string) => {
       await runPluginCommand(async () => {
-        const cloned = await cloneTheme(process.cwd(), theme, id)
+        const cloned = await cloneTheme(resolveRepositoryRoot(), theme, id)
         console.log('ok')
         console.log(selectionLine(themeSelection(cloned)))
       })
@@ -60,7 +61,7 @@ export function registerPluginCommands(program: Command): void {
     .argument('[source]', 'package name, package@version, or git+https://repository#tag-or-commit')
     .action(async (id: string, source?: string) => {
       await runPluginCommand(async () => {
-        console.log(selectionLine(await updatePlugin(process.cwd(), id, source)))
+        console.log(selectionLine(await updatePlugin(resolveRepositoryRoot(), id, source)))
       })
     })
 
@@ -69,7 +70,7 @@ export function registerPluginCommands(program: Command): void {
     .description('Restore the plugins config.json lists that this computer lacks')
     .action(async () => {
       await runPluginCommand(async () => {
-        const { restored, failed } = await restoreMissingPlugins(process.cwd())
+        const { restored, failed } = await restoreMissingPlugins(resolveRepositoryRoot())
         if (failed.length) throw restoreFailure(failed)
         console.log('ok')
         console.log(`${restored.length} restored`)
@@ -81,7 +82,7 @@ export function registerPluginCommands(program: Command): void {
     .description('List the plugins config.json lists and whether this computer has them'))
     .action(async options => {
       await runPluginCommand(async () => {
-        const root = process.cwd()
+        const root = resolveRepositoryRoot()
         const lines = await GromaFileSystem.open(root).withRead(async () => {
           const plugins = (await pluginPresence(root)).map(item =>
             pluginLine([item.kind, item.id, item.present ? 'found' : 'missing', item.selection, item.message]))
@@ -99,7 +100,7 @@ export function registerPluginCommands(program: Command): void {
     .argument('<id>', 'plugin id')
     .action(async (id: string) => {
       await runPluginCommand(async () => {
-        const removed = await removePlugin(process.cwd(), id)
+        const removed = await removePlugin(resolveRepositoryRoot(), id)
         console.log('ok')
         console.log(removed)
       })
