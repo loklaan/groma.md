@@ -4,8 +4,9 @@ import type { ScannerPlugin, ScannerSettings, ScanObservation } from '@groma/sca
 
 import { repositoryListing } from '../repository-listing.ts'
 import { exclusion, readGromaConfig, type GromaConfig } from '../config.ts'
+import { GromaFileSystem } from '../groma-filesystem.ts'
 import { configuredScannerModules } from './modules/inventory.ts'
-import { configuredSelection, selectedFiles, type ScannerSelection } from './modules/selection.ts'
+import { configuredSelection, selectedFiles, withoutGromaFiles, type ScannerSelection } from './modules/selection.ts'
 import type {
   FoundScannerModule,
   ScannerResolutionOptions,
@@ -153,7 +154,7 @@ export async function loadScannerRegistry(
       plugin: { id: module.id, async scan() { throw error } },
       included: () => false, excluded: () => false,
     }))))
-  const registry = createScannerRegistry(scanners, config.useGitignore ?? true)
+  const registry = buildScannerRegistry(repositoryRoot, scanners, config.useGitignore ?? true)
   const discovery = compileWatchPatterns([
     ...officialScannerCatalog.flatMap(scanner => scanner.rules.flatMap(rule => rule.files)),
     ...found.flatMap(module => module.discovery?.rules.flatMap(rule => rule.files) ?? []),
@@ -167,18 +168,23 @@ function firstLine(error: unknown): string {
 
 /**
  * One source session retains complete evidence between selective rescans. Each scanner reads, is triggered by and
- * reports only the files of its selection.
+ * reports only the files of its selection, less the files Groma itself owns.
  */
-export function createScannerRegistry(scanners: readonly ConfiguredPlugin[], useGitignore = true): ScannerRegistry {
+export function createScannerRegistry(
+  scanners: readonly ConfiguredPlugin[],
+  useGitignore = true,
+  gromaRoot?: string,
+): ScannerRegistry {
+  const owned = scanners.map(scanner => ({ ...scanner, ...withoutGromaFiles(scanner, gromaRoot) }))
   const observations = new Map<ConfiguredPlugin, ScanObservation>()
-  const pending = new Set(scanners)
+  const pending = new Set(owned)
   const reads = (scanner: ConfiguredPlugin) => (file: string) => scanner.included(file) && !scanner.excluded(file)
   return {
-    scannerIds: scanners.map(({ plugin }) => plugin.id),
+    scannerIds: owned.map(({ plugin }) => plugin.id),
     useGitignore,
     async readersOfFile(root, file) {
       const answer: FileReaders = { readers: [], failures: [] }
-      const byId = [...scanners].sort((left, right) => (left.plugin.id < right.plugin.id ? -1 : 1))
+      const byId = [...owned].sort((left, right) => (left.plugin.id < right.plugin.id ? -1 : 1))
       const listing = await repositoryListing(root, useGitignore)
       const listings = await Promise.allSettled(byId.map(async ({ plugin, settings = {}, included }) =>
         await plugin.listSourceFiles?.(root, settings, listing.filter(included))))
@@ -190,10 +196,10 @@ export function createScannerRegistry(scanners: readonly ConfiguredPlugin[], use
       return answer
     },
     watchesFile(relativePath) {
-      return scanners.some(scanner => reads(scanner)(relativePath))
+      return owned.some(scanner => reads(scanner)(relativePath))
     },
     async collectObservations(root, changedFiles, onScan) {
-      for (const scanner of scanners) {
+      for (const scanner of owned) {
         if (!changedFiles || changedFiles.some(reads(scanner))) pending.add(scanner)
       }
       const selected = [...pending]
@@ -224,9 +230,18 @@ export function createScannerRegistry(scanners: readonly ConfiguredPlugin[], use
         failures.push(new ScannerFailure(scanner.plugin.id, result.reason))
       }
       return {
-        observations: scanners.map(scanner => observations.get(scanner)).filter(observation => observation !== undefined),
+        observations: owned.map(scanner => observations.get(scanner)).filter(observation => observation !== undefined),
         failures,
       }
     },
   }
+}
+
+/** A registry for this repository, with Groma's own config and architecture kept out of every scanner's selection. */
+export function buildScannerRegistry(
+  repositoryRoot: string,
+  scanners: readonly ConfiguredPlugin[],
+  useGitignore = true,
+): ScannerRegistry {
+  return createScannerRegistry(scanners, useGitignore, GromaFileSystem.find(repositoryRoot)?.directory)
 }

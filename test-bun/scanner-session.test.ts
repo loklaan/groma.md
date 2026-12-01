@@ -115,3 +115,42 @@ test.concurrent('a mixed batch waits for every invocation and emits its start an
   expect(events.filter(event => event.scanner === 'skipped')).toEqual([])
   expect(skipped.calls()).toBe(0)
 })
+
+test.concurrent('scanner selection never reads the root config or the selected Groma directory', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'groma-session-owned-'))
+  try {
+    await mkdir(path.join(root, 'support', 'groma', 'systems', 'shop'), { recursive: true })
+    await writeFile(path.join(root, 'groma.config.json'), '{}\n')
+    await writeFile(path.join(root, 'support', 'groma', 'project.md'), 'project')
+    await writeFile(path.join(root, 'support', 'groma', 'systems', 'shop', 'system.md'), 'system')
+    await writeFile(path.join(root, 'app.ts'), 'code')
+    await writeFile(path.join(root, 'README.md'), 'readme')
+    expect(await Bun.spawn(['git', 'init', '--quiet', root]).exited).toBe(0)
+    let selected: string[] = []
+    const plugin: ScannerPlugin = {
+      id: 'all',
+      async scan(_root, _settings, files) {
+        selected = [...files]
+        return createScanObservation({
+          scanner: { technology: 'fixture', id: 'all', engine: 'fixture', engineVersion: '1' },
+          diagnostics: [],
+          roots: [{ id: 'root', kind: 'package', name: 'Fixture' }],
+          files: ['app.ts', 'groma.config.json', 'support/groma/project.md'].map(file => ({
+            file, roots: ['root'], symbols: [],
+          })),
+        })
+      },
+    }
+    const registry = createScannerRegistry(
+      [{ plugin, ...scannerSelection({ include: ['**/*'] }) }], true, 'support/groma',
+    )
+    const batch = await registry.collectObservations(root)
+    expect(selected).toContain('app.ts')
+    expect(selected).toContain('README.md')
+    expect(selected.some(file => file === 'groma.config.json' || file.startsWith('support/groma/'))).toBe(false)
+    expect(batch.failures).toEqual([])
+    expect(batch.observations[0]?.files.map(file => file.file)).toEqual(['app.ts'])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

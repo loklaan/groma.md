@@ -2,7 +2,8 @@ import type { CodeFile, SourceReference } from '@groma/scanner'
 import { configuredScannerModules, type FoundScannerModule } from '../../scanner/modules/inventory.ts'
 import { importScanner } from '../../scanner/registry.ts'
 import { readGromaConfig } from '../../config.ts'
-import { configuredSelection, selectedFiles } from '../../scanner/modules/selection.ts'
+import { GromaFileSystem } from '../../groma-filesystem.ts'
+import { configuredSelection, selectedFiles, withoutGromaFiles } from '../../scanner/modules/selection.ts'
 import { listGitRevisionFiles, withGitRevision } from '../../history/revisions.ts'
 import { repositoryListing } from '../../repository-listing.ts'
 import type { ArchitectureGraph, CodeReference } from '../../types.ts'
@@ -70,13 +71,15 @@ export async function readSnapshotCodeStructure(
   const requests = outlineRequests(element.code, new Set(modules.map(module => module.id)))
   const order = requests.map(request => request.reference.file)
   const config = await readGromaConfig(repositoryRoot)
+  // A revision snapshot resolves its own root config, so its Groma files never reach a scanner either.
+  const gromaRoot = GromaFileSystem.find(snapshotRoot)?.directory
   const files = await Promise.all(modules.map(async module => {
     const references = requests.filter(request => request.scanner === module.id).map(request => request.reference)
     if (references.length === 0) return []
     // A scanner that cannot load or outline here, such as one missing its worker, contributes no outline, like one without the hook.
     try {
       const scanner = await importScanner(module.entry, module.id)
-      const context = selectedFiles(sourceFiles, configuredSelection(config, module.id))
+      const context = selectedFiles(sourceFiles, withoutGromaFiles(configuredSelection(config, module.id), gromaRoot))
       return await scanner.readCodeStructure?.(snapshotRoot, references, module.settings, context) ?? []
     } catch {
       return []
